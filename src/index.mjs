@@ -142,7 +142,10 @@ async function recordScene(browser, base, name, scene, options) {
     const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
-      if (stage) camera.step(stage.state().at)
+      if (stage) {
+        const { at, placed } = stage.state()
+        camera.step(placed ? at : undefined)
+      }
       await hideKeys()
       await tick(false)
       // The reel stands still while another page loads, however long the network takes,
@@ -216,13 +219,17 @@ export async function record(config, { only = [], onScene, ...options } = {}) {
   if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
   const jobs = set.jobs ?? 1
   if (!(Number.isInteger(jobs) && jobs > 0)) throw new Error("`jobs` takes a whole number from 1")
-  // Two scenes must not write the same file, also where upper and lower case are one.
+  // Two scenes must not write the same file. Only Linux tells upper from lower case.
   const files = new Map()
-  for (const [name, { out = set.out }] of Object.entries(scenes)) {
+  for (const [name, scene] of Object.entries(scenes)) {
     if (only.length && !only.includes(name)) continue
-    const file = resolve(join(out, name)).toLowerCase()
-    if (files.has(file)) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
-    files.set(file, name)
+    const { out, formats, sheet } = { ...DEFAULTS, ...set, ...scene }
+    for (const ending of sheet ? [...formats, "sheet.png"] : formats) {
+      const path = resolve(`${join(out, name)}.${ending}`)
+      const file = process.platform === "linux" ? path : path.toLowerCase()
+      if (files.has(file) && files.get(file) !== name) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
+      files.set(file, name)
+    }
   }
   await mkdir(set.out, { recursive: true })
   const server = folder ? await serve(folder) : null

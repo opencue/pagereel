@@ -31,8 +31,8 @@
   .card button { grid-area: 1 / 2 / 3; width: 68px; height: 32px; background: #ededed; border-color: #ededed; color: #000; font-weight: 500 }
   .card button:hover { background: #fff }
   .card button.added { background: #0a0a0a; border-color: #2e2e2e; color: #ededed }
-  #palette { position: fixed; left: 50%; top: 132px; width: 440px; border: 1px solid #333; border-radius: 14px; background: #0a0a0a; box-shadow: 0 0 0 100vmax #000a, 0 30px 60px #000; transform: translateX(-50%) scale(.96); opacity: 0; visibility: hidden; transition: .18s }
-  #palette.open { transition: opacity .18s, transform .18s /* visible at once: it takes the focus */; opacity: 1; visibility: visible; transform: translateX(-50%) }
+  #palette { position: fixed; left: 50%; top: 132px; width: 440px; border: 1px solid #333; border-radius: 14px; background: #0a0a0a; box-shadow: 0 0 0 100vmax #000a, 0 30px 60px #000; transform: translateX(-50%) scale(.96); opacity: 0; visibility: hidden }
+  #palette.open { transition: transform .18s /* visible at once: it takes the focus */; opacity: 1; visibility: visible; transform: translateX(-50%) }
   #palette input { width: 100%; height: 52px; padding: 0 18px; background: none; border: 0; border-bottom: 1px solid #1f1f1f; outline: 0; font-size: 15px }
   #palette input::placeholder { color: #666 }
   #palette ul { list-style: none; padding: 8px; height: 148px }

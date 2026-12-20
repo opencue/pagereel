@@ -60,13 +60,15 @@ export function createCamera({ width, height, ms }) {
     to({ x: x + w / 2, y: y + h / 2, zoom }, duration)
   }
 
-  function step([x, y]) {
-    finite({ x, y })
+  /** `at` is the pointer, if there is one yet. */
+  function step(at) {
+    const [x, y] = at ?? []
+    if (at) finite({ x, y })
     previous = current
     if (move) {
       current = move()
       if (!move) previous = current
-    } else if (following && current.zoom > 1) {
+    } else if (at && following && current.zoom > 1) {
       const drift = (at, size, point, limit) => {
         const target = clamp(at, point - size * 0.7, point - size * 0.3)
         const eased = at + (clamp(target, 0, limit - size) - at) * (1 - Math.exp(-ms / 140))

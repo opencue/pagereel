@@ -5,10 +5,12 @@ const ease = (p) => p * p * p * (p * (6 * p - 15) + 10) // minimum jerk: how a h
 
 export function createStage({ page, evaluate, step, ms, cursor, camera, overlay, keys }) {
   let at = [0, 0]
+  let placed = false // until then there is no pointer to follow
   let held = false
 
   const put = async (x, y) => {
     at = [x, y]
+    placed = true
     await page.mouse.move(x, y)
     if (cursor) await evaluate(([px, py]) => window.__reelCursor?.at(px, py), at)
   }
@@ -31,7 +33,7 @@ export function createStage({ page, evaluate, step, ms, cursor, camera, overlay,
   // (Every input is followed by a frame, so that a scene may end with one.)
   const stage = {
     page,
-    state: () => ({ at, held }),
+    state: () => ({ at, held, placed }),
     place: async (target) => put(...(await point(target))),
     wait: (duration) => over(duration, () => {}),
     /** Glides there. Without a duration, farther takes longer. */

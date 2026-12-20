@@ -83,11 +83,21 @@ test("a viewport that the scene sets itself is kept", async () => {
   assert.equal(size("phone.mp4"), "400,600,2")
   // The caption is in the middle of the page as it is now, not of the one in the settings.
   const said = { ...phone, length: undefined, run: async ({ caption, wait }) => (await caption("Hello there"), wait(400)) }
-  await record({ ...settings(), scenes: { said } })
+  await record({ ...settings(), outputWidth: 400, scenes: { said } })
   const row = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "said.mp4"), "-vf", "crop=400:2:0:546", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).subarray(-400) // of the last frame
   const dark = [...row.keys()].filter((x) => row[x] < 110)
   assert.ok(dark.length > 60 && Math.abs((dark[0] + dark.at(-1)) / 2 - 200) < 8, `${dark[0]}..${dark.at(-1)}`)
   await assert.rejects(record({ ...settings(), scenes: { phone: { ...phone, run: ({ zoom }) => zoom([50, 50]) } } }), /instead of page.setViewportSize/)
+})
+
+test("without a pointer, following leaves the zoom where it is", async () => {
+  const run = async ({ follow, zoom, wait }) => {
+    follow(true)
+    await zoom("#red", { level: 5, duration: 200 })
+    await wait(800)
+  }
+  await record({ ...settings(), scenes: { still: { run } } })
+  assert.ok(red(pixel("still.mp4", 320, 200)), `${pixel("still.mp4", 320, 200)}`)
 })
 
 test("a zoom to something out of view says so", async () => {
@@ -163,6 +173,8 @@ test("several at once come back in order, and a failure stops the rest", async (
   assert.deepEqual(after, [])
   const [only] = await record({ ...settings(), scenes: { demo: { length: 40 }, Demo: {} } }, { only: ["demo"] })
   assert.equal(only.frames, 1)
-  for (const other of ["./Demo", "/demo"]) await assert.rejects(record({ ...settings(), scenes: { demo: {}, [other]: {} } }), /same file/)
+  const [webp, gif] = await record({ ...settings(), scenes: { demo: { length: 40 }, "./demo": { length: 40, formats: ["gif"] } } })
+  assert.notEqual(webp.files[0], gif.files[0])
+  for (const other of ["./demo", "/demo"]) await assert.rejects(record({ ...settings(), scenes: { demo: {}, [other]: {} } }), /same file/)
   await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
 })

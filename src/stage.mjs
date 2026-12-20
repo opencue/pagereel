@@ -1,7 +1,9 @@
+import { keyCaps } from "./overlay.mjs"
+
 /** What a scene's `run` gets: a pointer, a keyboard and time, all recorded frame by frame. */
 const ease = (p) => p * p * p * (p * (6 * p - 15) + 10) // minimum jerk: how a hand moves
 
-export function createStage({ page, evaluate, step, ms, cursor }) {
+export function createStage({ page, evaluate, step, ms, cursor, camera, overlay, keys }) {
   let at = [0, 0]
   let held = false
 
@@ -81,7 +83,32 @@ export function createStage({ page, evaluate, step, ms, cursor }) {
       }
     },
     press: async (key) => {
+      if (keys) {
+        await overlay()
+        await evaluate((caps) => {
+          window.__reelOverlay.keys(caps)
+          clearTimeout(window.__reelKeys)
+          window.__reelKeys = setTimeout(() => window.__reelOverlay.keys(null), 1100)
+        }, keyCaps(key))
+        await stage.wait(180) // seen first, then felt
+      }
       await page.keyboard.press(key)
+      await step()
+    },
+    /** Brings the camera closer. `follow` then keeps the pointer in view. */
+    zoom: async (target, { level = 2, duration = 900 } = {}) => {
+      const [x, y] = await point(target)
+      camera.to({ x, y, zoom: level }, duration)
+      await stage.wait(duration)
+    },
+    zoomOut: async (duration = 900) => {
+      camera.reset(duration)
+      await stage.wait(duration)
+    },
+    follow: (on = true) => camera.follow(on),
+    caption: async (text, options) => {
+      await overlay()
+      await evaluate(([words, how]) => window.__reelOverlay.caption(words, how), [text, options])
       await step()
     },
     scroll: async (by, duration = 900) => {

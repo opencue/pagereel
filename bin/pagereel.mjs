@@ -3,13 +3,16 @@ import { stat } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
 import { parseArgs } from "node:util"
+import { init } from "../src/init.mjs"
 import { record } from "../src/index.mjs"
 
 const HELP = `pagereel [scene…]            record the scenes of reel.config.mjs
+pagereel init                a first config and a GitHub workflow
   -c, --config <file>        another config
   -o, --out <folder>         where the files go (default: the config's, or reel/)
       --formats <list>       webp, gif, mp4 (comma separated)
       --fps <number>
+      --jobs <number>        scenes recorded at the same time (default 1)
       --sheet                also a contact sheet per scene, to check a recording at a glance
       --list                 the scene names as JSON, for a CI matrix`
 
@@ -21,6 +24,7 @@ try {
       out: { type: "string", short: "o" },
       formats: { type: "string" },
       fps: { type: "string" },
+      jobs: { type: "string" },
       sheet: { type: "boolean" },
       list: { type: "boolean" },
       help: { type: "boolean", short: "h" },
@@ -28,6 +32,8 @@ try {
   })
   if (values.help) {
     console.log(HELP)
+  } else if (positionals[0] === "init") {
+    for (const path of await init(process.cwd())) console.log(`created ${path}`)
   } else {
     const file = resolve(values.config)
     const { default: config } = await import(pathToFileURL(file).href)
@@ -44,6 +50,7 @@ try {
         options.fps = Number(values.fps)
         if (!(options.fps > 0)) throw new Error("--fps takes a number")
       }
+      if (values.jobs) options.jobs = Number(values.jobs)
       const started = Date.now()
       await record(config, {
         ...options,

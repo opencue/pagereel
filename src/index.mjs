@@ -1,9 +1,13 @@
-import { mkdir } from "node:fs/promises"
+import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { chromium } from "playwright-core"
+import { createCamera } from "./camera.mjs"
 import { installClock } from "./clock.mjs"
 import { installCursor } from "./cursor.mjs"
 import { encoder } from "./encode.mjs"
+import { drawFrame } from "./frame.mjs"
+import { installOverlay } from "./overlay.mjs"
 import { serve } from "./serve.mjs"
 import { createStage } from "./stage.mjs"
 
@@ -27,6 +31,7 @@ async function recordScene(browser, base, name, scene, options) {
   const ms = 1000 / set.fps
   const context = await browser.newContext({ viewport: { width: set.width, height: set.height }, deviceScaleFactor: set.scale, colorScheme: set.colorScheme ?? "light" })
   let video
+  let folder
   try {
     const page = await context.newPage()
     page.setDefaultTimeout(30000)
@@ -72,18 +77,33 @@ async function recordScene(browser, base, name, scene, options) {
         }
       }
     }
+    const camera = createCamera({ width: set.width, height: set.height, ms })
+    let words // what the overlay shows, for the next page
+    const overlay = () => evaluate(installOverlay, { attributes: pointer.attributes, ...set.overlay, state: words })
+    const showOverlay = async () => {
+      if (words) return
+      await overlay()
+      words = await evaluate(() => window.__reelOverlay.state())
+    }
     const tick = async (fresh) => {
-      const shown = await evaluate(async ([by, fresh]) => {
+      const [shown, said] = await evaluate(async ([by, fresh, view]) => {
+        window.__reelOverlay?.view(view)
         // A page that is still loading starts once it has: `fresh` comes after that.
         const begun = window.__reel.steps > 0
         if (fresh ? !begun : begun || document.readyState === "complete") await window.__reel.step(by)
-        return Boolean(window.__reelCursor)
-      }, [ms, fresh])
+        return [Boolean(window.__reelCursor), window.__reelOverlay?.state()]
+      }, [ms, fresh, camera.view()])
+      if (said) words = said
+      else if (words) {
+        await overlay()
+        await evaluate((view) => window.__reelOverlay.view(view), camera.view())
+      }
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
     const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
+      if (stage) camera.step(stage.state().at)
       await tick(false)
       // The reel stands still while another page loads, however long the network takes,
       // and the new one starts with a single step.
@@ -92,7 +112,9 @@ async function recordScene(browser, base, name, scene, options) {
         await tick(true)
       }
       if (!video) return
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
+      const { zoom, ...box } = camera.view()
+      const clip = zoom > 1 ? { clip: { ...box, scale: zoom } } : {}
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true, ...clip })
       await video.write(Buffer.from(data, "base64"))
       frames++
     }
@@ -110,13 +132,18 @@ async function recordScene(browser, base, name, scene, options) {
       }
     }
     if (set.cursor) await page.evaluate(installCursor, pointer)
-    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor) })
+    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor), camera, overlay: showOverlay, keys: set.keys })
     if (scene.start) await stage.place(scene.start)
     if (scene.prepare) await scene.prepare(stage)
     await stage.wait(400)
 
     const file = join(set.out, name)
-    video = encoder({ file, fps: set.fps, width: set.outputWidth ?? set.width * set.scale, formats: set.formats, quality: set.quality, sheet: set.sheet })
+    let frame
+    if (set.frame) {
+      folder = await mkdtemp(join(tmpdir(), "pagereel-"))
+      frame = await drawFrame(browser, { width: set.width, height: set.height, scale: set.scale, frame: set.frame === true ? {} : set.frame, folder })
+    }
+    video = encoder({ file, fps: set.fps, frame, width: set.outputWidth ?? frame?.width ?? set.width * set.scale, formats: set.formats, quality: set.quality, sheet: set.sheet })
     await scene.run?.(stage)
     // Back where it began, so the loop has no jump.
     if (scene.start && scene.loop !== false) await stage.move(scene.start)
@@ -137,28 +164,41 @@ async function recordScene(browser, base, name, scene, options) {
     throw new Error(`${name}: ${error.message}`, { cause: error })
   } finally {
     await context.close()
+    if (folder) await rm(folder, { recursive: true, force: true })
   }
 }
 
-/** Records the scenes of a config, one after the other. */
+/** Records the scenes of a config, `jobs` at a time. */
 export async function record(config, { only = [], onScene, ...options } = {}) {
   const { scenes, serve: folder, url, ...settings } = config
   const set = { out: "reel", ...settings, ...options }
   const unknown = only.filter((name) => !Object.hasOwn(scenes, name))
   if (unknown.length) throw new Error(`No such scene: ${unknown.join(", ")}`)
   if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
+  const jobs = set.jobs ?? 1
+  if (!(Number.isInteger(jobs) && jobs > 0)) throw new Error("`jobs` takes a whole number from 1")
   await mkdir(set.out, { recursive: true })
   const server = folder ? await serve(folder) : null
   let browser
   try {
     browser = await launch({ browser: set.browser, args: set.args ?? DEFAULTS.args })
+    const waiting = Object.entries(scenes).filter(([name]) => !only.length || only.includes(name)).entries()
     const results = []
-    for (const [name, scene] of Object.entries(scenes)) {
-      if (only.length && !only.includes(name)) continue
-      const result = await recordScene(browser, server?.url ?? url, name, scene, set)
-      onScene?.(result)
-      results.push(result)
+    let failed = false
+    const work = async () => {
+      for (const [index, [name, scene]] of waiting) {
+        if (failed) return
+        try {
+          results[index] = await recordScene(browser, server?.url ?? url, name, scene, set)
+          onScene?.(results[index])
+        } catch (error) {
+          failed = true // the others finish theirs, and take no more
+          throw error
+        }
+      }
     }
+    const ends = await Promise.allSettled(Array.from({ length: jobs }, work))
+    for (const { status, reason } of ends) if (status === "rejected") throw reason
     return results
   } finally {
     await browser?.close()

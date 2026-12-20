@@ -1,0 +1,72 @@
+import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
+import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { after, before, test } from "node:test"
+import { record } from "../src/index.mjs"
+
+let folder
+before(async () => {
+  folder = await mkdtemp(join(tmpdir(), "pagereel-studio-"))
+  await mkdir(join(folder, "site"))
+  await writeFile(join(folder, "site", "index.html"), `<body style="margin:0;background:#fff"><a href="next.html" style="position:absolute;left:10px;top:10px;width:20px;height:20px;background:#00f"></a><div id="red" style="position:absolute;left:260px;top:160px;width:40px;height:20px;background:#f00"></div>`)
+  await writeFile(join(folder, "site", "next.html"), `<body style="background:#fff">`)
+})
+after(() => rm(folder, { recursive: true, force: true }))
+
+const settings = () => ({ serve: join(folder, "site"), out: join(folder, "out"), width: 320, height: 200, scale: 2, fps: 25, formats: ["mp4"], cursor: false })
+const size = (name) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0", join(folder, "out", name)]).toString().trim()
+const pixel = (name, x, y) => [...execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", name), "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]).subarray(-3)]
+const red = ([r, g, b]) => r > 180 && g < 90 && b < 90
+
+test("the camera brings a corner to fill the picture, and goes back", async () => {
+  const run = async ({ zoom }) => zoom("#red", { level: 5, duration: 400 })
+  const back = async (stage) => (await run(stage), await stage.zoomOut(400))
+  const [there, again] = await record({ ...settings(), scenes: { there: { run }, again: { run: back } } })
+  assert.deepEqual([size("there.mp4"), there.frames], [`640,400,${there.frames}`, 10])
+  assert.equal(size("again.mp4"), `640,400,${again.frames}`)
+  // 5x shows 64x40 px, kept inside the page: x 248..312, y 150..190.
+  assert.ok(red(pixel("there.mp4", 320, 200)), `${pixel("there.mp4", 320, 200)}`)
+  assert.ok(!red(pixel("again.mp4", 320, 200)))
+  assert.ok(red(pixel("again.mp4", 560, 340)))
+})
+
+test("a frame goes around the picture, also while zoomed in", async () => {
+  const [result] = await record({ ...settings(), scenes: { framed: { frame: { padding: 40, background: "#0f0", shadow: false, bar: "a <b> title" }, run: ({ zoom }) => zoom("#red", { level: 5, duration: 200 }) } } })
+  const [width, height, frames] = size("framed.mp4").split(",").map(Number)
+  assert.equal(width, 320 * 2 + 40 * 2 * 2)
+  assert.ok(height > 200 * 2 + 40 * 2 * 2)
+  assert.equal(frames, result.frames)
+  const corner = pixel("framed.mp4", 4, 4)
+  assert.ok(corner[1] > 180 && corner[0] < 90, `${corner}`)
+  assert.ok(red(pixel("framed.mp4", width / 2, height - 80 - 200)))
+})
+
+test("captions stay through a link, and pressed keys show", async () => {
+  let there
+  const run = async ({ page, caption, click, press, wait }) => {
+    await caption("Still <b>here</b>")
+    await press("Control+K")
+    await click("a")
+    await wait(200)
+    there = await page.evaluate(() => [location.pathname, JSON.stringify(window.__reelOverlay.state())])
+  }
+  const [result] = await record({ ...settings(), keys: true, scenes: { words: { run } } })
+  assert.equal(there[0], "/next.html")
+  assert.match(there[1], /Still <b>here<\/b>/)
+  assert.deepEqual(result.errors, [])
+})
+
+test("several at once come back in order, and a failure stops the rest", async () => {
+  const done = []
+  const scenes = Object.fromEntries([600, 80, 80, 80].map((length, i) => [`s${i}`, { length }]))
+  const results = await record({ ...settings(), scenes, jobs: 2 }, { onScene: ({ name }) => done.push(name) })
+  assert.deepEqual(results.map(({ name }) => name), ["s0", "s1", "s2", "s3"])
+  assert.notEqual(done[0], "s0")
+  const bad = { bad: { path: "nope.html", length: 80 }, ...scenes }
+  const after = []
+  await assert.rejects(record({ ...settings(), scenes: bad }, { onScene: ({ name }) => after.push(name) }), /bad: .*404/)
+  assert.deepEqual(after, [])
+  await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
+})

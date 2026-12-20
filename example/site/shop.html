@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Northwind</title>
+<style>
+  * { box-sizing: border-box; margin: 0 }
+  body { height: 100vh; overflow: hidden; background: #000; color: #ededed; font: 14px/1.4 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased }
+  button, input { font: inherit; color: inherit }
+  button { cursor: pointer; background: none; border: 1px solid #2e2e2e; border-radius: 8px; transition: background .15s, border-color .15s, color .15s }
+  button:hover { background: #141414; border-color: #454545 }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 2px }
+  header { display: flex; align-items: center; gap: 10px; height: 60px; padding: 0 28px; border-bottom: 1px solid #1f1f1f }
+  header b { flex: 1; font-weight: 600; letter-spacing: -.01em }
+  header b::before { content: ""; display: inline-block; width: 0; border: 7px solid transparent; border-top: 0; border-bottom: 12px solid #fff; margin-right: 10px; vertical-align: -1px }
+  #search { display: flex; justify-content: space-between; align-items: center; width: 210px; height: 34px; padding: 0 8px 0 12px; color: #888 }
+  kbd { font: 11px Inter, system-ui, sans-serif; padding: 2px 6px; border: 1px solid #2e2e2e; border-radius: 5px }
+  #cart { height: 34px; padding: 0 8px 0 12px }
+  #count { display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 6px; border-radius: 10px; background: #ededed; color: #000; font-size: 12px; font-weight: 600 }
+  #count.bump { animation: bump .45s cubic-bezier(.3, 1.6, .5, 1) }
+  @keyframes bump { 40% { transform: scale(1.45) } }
+  main { padding: 34px 28px }
+  h1 { font-size: 28px; font-weight: 600; letter-spacing: -.035em }
+  p { color: #888 }
+  .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px }
+  .card { border: 1px solid #1f1f1f; border-radius: 12px; background: #0a0a0a; overflow: hidden; transition: transform .25s, border-color .25s }
+  .card:hover { transform: translateY(-4px); border-color: #4a4a4a }
+  .card svg { display: block; width: 100%; height: 196px; border-bottom: 1px solid #1f1f1f; background: radial-gradient(circle at 50% 115%, #1d1d20, #0a0a0a 70%) }
+  .card div { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 14px 14px 14px 16px }
+  .card h2 { font-size: 14px; font-weight: 500 }
+  .card button { grid-area: 1 / 2 / 3; width: 68px; height: 32px; background: #ededed; border-color: #ededed; color: #000; font-weight: 500 }
+  .card button:hover { background: #fff }
+  .card button.added { background: #0a0a0a; border-color: #2e2e2e; color: #ededed }
+  #palette { position: fixed; left: 50%; top: 132px; width: 440px; border: 1px solid #333; border-radius: 14px; background: #0a0a0a; box-shadow: 0 0 0 100vmax #000a, 0 30px 60px #000; transform: translateX(-50%) scale(.96); opacity: 0; visibility: hidden; transition: .18s }
+  #palette.open { opacity: 1; visibility: visible; transform: translateX(-50%) }
+  #palette input { width: 100%; height: 52px; padding: 0 18px; background: none; border: 0; border-bottom: 1px solid #1f1f1f; outline: 0; font-size: 15px }
+  #palette input::placeholder { color: #666 }
+  #palette ul { list-style: none; padding: 8px; height: 148px }
+  #palette li { display: flex; justify-content: space-between; align-items: center; height: 44px; padding: 0 12px; border-radius: 8px; color: #999 }
+  #palette li.first { background: #1a1a1a; color: #fff }
+  #palette li[hidden] { display: none }
+  @media (prefers-reduced-motion: reduce) { *, ::before { transition: none !important; animation: none !important } }
+</style>
+<header>
+  <b>Northwind</b>
+  <button id="search">Search <kbd>Ctrl K</kbd></button>
+  <button id="cart">Cart <span id="count">0</span></button>
+</header>
+<main>
+  <h1>Made to be used.</h1>
+  <p>Three things for a better desk.</p>
+  <section class="cards">
+    <article class="card">
+      <svg viewBox="0 0 280 196" fill="none" stroke="#ededed" stroke-width="1.5"><path d="M112 92h56l22 38H90z" fill="#ffd98a22" stroke="none"/><path d="M122 62h36l14 30h-64zM140 62V40M140 40h44v112M160 152h48"/></svg>
+      <div><h2>Field lamp</h2><p>€84</p><button>Add</button></div>
+    </article>
+    <article class="card">
+      <svg viewBox="0 0 280 196" fill="none" stroke="#ededed" stroke-width="1.5"><path d="M106 76h60v52a20 20 0 0 1-20 20h-20a20 20 0 0 1-20-20zM166 88h10a16 16 0 0 1 0 32h-10"/><path d="M124 60c-5-7 5-10 0-18M148 60c-5-7 5-10 0-18" stroke="#777"/></svg>
+      <div><h2>Stone mug</h2><p>€28</p><button>Add</button></div>
+    </article>
+    <article class="card">
+      <svg viewBox="0 0 280 196" fill="none" stroke="#ededed" stroke-width="1.5"><rect x="98" y="46" width="84" height="108" rx="6"/><path d="M114 46v108"/><path d="M130 74h36M130 90h36M130 106h22" stroke="#777"/></svg>
+      <div><h2>Grid notebook</h2><p>€19</p><button>Add</button></div>
+    </article>
+  </section>
+</main>
+<div id="palette" role="dialog" aria-label="Search"><input placeholder="Search products" aria-label="Search products"><ul></ul></div>
+<script>
+  const $ = (selector) => document.querySelector(selector)
+  const [palette, field, list, count] = [$("#palette"), $("#palette input"), $("#palette ul"), $("#count")]
+  const products = [...document.querySelectorAll(".card")].map((card) => {
+    const item = document.createElement("li")
+    item.append(card.querySelector("h2").textContent, " ", card.querySelector("p").cloneNode(true))
+    list.append(item)
+    const button = card.querySelector("button")
+    let later
+    const add = () => {
+      count.textContent = Number(count.textContent) + 1
+      count.className = ""
+      void count.offsetWidth // start the bump again
+      count.className = "bump"
+      button.textContent = "Added"
+      button.className = "added"
+      clearTimeout(later)
+      later = setTimeout(() => { button.textContent = "Add"; button.className = "" }, 1200)
+    }
+    button.onclick = add
+    item.onclick = () => { add(); close() }
+    return item
+  })
+  const filter = () => {
+    const word = field.value.trim().toLowerCase()
+    for (const item of products) item.hidden = !item.textContent.toLowerCase().includes(word)
+    const first = products.find((item) => !item.hidden)
+    for (const item of products) item.className = item === first ? "first" : ""
+  }
+  const open = () => { field.value = ""; filter(); palette.className = "open"; field.focus() }
+  const close = () => { palette.className = ""; field.blur() }
+  field.oninput = filter
+  $("#search").onclick = open
+  addEventListener("keydown", (event) => {
+    if (event.ctrlKey && event.key.toLowerCase() === "k") { event.preventDefault(); open() }
+    else if (event.key === "Escape") close()
+    else if (event.key === "Enter" && event.target === field) { event.preventDefault(); $("#palette .first")?.click() }
+  })
+</script>
+</html>

@@ -4,27 +4,47 @@ import { access, rename, rm } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
 /** Frames go straight into ffmpeg. The files take their names once all went well: a failed run keeps the old ones. */
-export function encoder({ file, fps, width, formats, quality, sheet }) {
+export function encoder({ file, fps, width, formats, quality, sheet, frame }) {
   const parts = new Map()
   const part = (path) => {
     const temporary = join(dirname(path), `.${process.pid}.${basename(path)}`)
     parts.set(temporary, path)
     return temporary
   }
-  const outputs = formats.flatMap((format) => {
-    const scale = `scale=${width}:-2:flags=lanczos`
+  const scale = `scale=${width}:-2:flags=lanczos`
+  const palette = "split[a][b];[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
+  const gif = `fps=25:round=down:eof_action=pass,${scale},${palette}` // the fastest even rate every viewer keeps
+  const tiles = "fps=5:round=down:eof_action=pass,scale=360:-2,tile=4x10"
+  const inputs = ["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${fps}`, "-i", "-"]
+  if (frame) {
+    const branches = formats.map((format) => (format === "gif" ? gif : scale))
+    if (sheet) branches.push(tiles)
+    const labels = branches.map((_, i) => `[in${i}]`)
+    // The recording comes first in every filter: it sets the timing, the two still images just repeat.
+    inputs.push("-i", frame.back, "-i", frame.mask, "-filter_complex", [
+      "[0:v]format=rgba[raw]",
+      `[raw][2:v]alphamerge,pad=${frame.width}:${frame.height}:${frame.x}:${frame.y}:color=black@0,split[under][page]`,
+      "[under][1:v]overlay=format=rgb[back]",
+      `[back][page]overlay=format=rgb,split=${branches.length}${labels.join("")}`,
+      ...branches.map((filter, i) => `${labels[i]}${filter}[out${i}]`),
+    ].join(";"))
+  }
+  const map = (i, filter) => frame ? ["-map", `[out${i}]`] : ["-map", "0:v", "-vf", filter]
+  const outputs = formats.flatMap((format, i) => {
     const codec = {
-      webp: ["-map", "0:v", "-vf", scale, "-c:v", "libwebp_anim", "-quality", `${quality}`, "-compression_level", "4", "-loop", "0"],
-      // GIF counts in hundredths of a second: 25 fps is the fastest even rate every viewer keeps.
-      gif: ["-filter_complex", `[0:v]fps=25:round=down:eof_action=pass,${scale},split[a][b];[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle[gif]`, "-map", "[gif]", "-loop", "0"],
-      mp4: ["-map", "0:v", "-vf", scale, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow", "-movflags", "+faststart"],
+      webp: ["-c:v", "libwebp_anim", "-quality", `${quality}`, "-compression_level", "4", "-loop", "0"],
+      gif: ["-loop", "0"],
+      mp4: ["-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow", "-movflags", "+faststart"],
     }[format]
     if (!codec) throw new Error(`Unknown format "${format}": use webp, gif or mp4`)
-    return [...codec, part(`${file}.${format}`)]
+    const source = format === "gif" && !frame
+      ? ["-filter_complex", `[0:v]${gif}[gif]`, "-map", "[gif]"]
+      : map(i, scale)
+    return [...source, ...codec, part(`${file}.${format}`)]
   })
-  if (sheet) outputs.push("-map", "0:v", "-vf", "fps=5:round=down:eof_action=pass,scale=360:-2,tile=4x10", "-frames:v", "1", part(`${file}.sheet.png`))
+  if (sheet) outputs.push(...map(formats.length, tiles), "-frames:v", "1", part(`${file}.sheet.png`))
 
-  const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", "-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${fps}`, "-i", "-", ...outputs], { stdio: ["pipe", "ignore", "pipe"] })
+  const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", ...inputs, ...outputs], { stdio: ["pipe", "ignore", "pipe"] })
   let complaint = ""
   ffmpeg.stderr.on("data", (text) => { complaint += text })
   ffmpeg.stdin.on("error", () => {}) // reported through the exit code

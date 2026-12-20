@@ -161,6 +161,11 @@ test("a page that is missing, or never ready, stops the recording", async () => 
   await assert.rejects(run({ ready: "new Promise(() => {})", length: 100 }), /not with a promise/)
 })
 
+test("a sheet of a single frame", async () => {
+  await record({ ...settings(), formats: ["mp4"], sheet: true, scenes: { one: { length: 40 } } })
+  assert.match(probe(join(folder, "out", "one.sheet.png")), /^1440,/)
+})
+
 test("a GIF keeps the last frame", async () => {
   const scenes = { last: { run: async ({ wait, press }) => (await wait(980), press("Tab")), onFrame: ({ page, time }) => time > 970 && page.evaluate(() => { document.body.style.background = "#f00" }) } }
   await record({ ...settings(), fps: 50, formats: ["gif"], cursor: false, scenes })
@@ -174,6 +179,9 @@ test("a failed run leaves the earlier file and nothing else", async () => {
   await record({ ...settings(), formats: ["mp4"], scenes: { keep: { length: 200 } } })
   const before = await readFile(path)
   await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { keep: { run: async ({ wait }) => { await wait(200); throw new Error("no") } } } }), /keep: no/)
+  assert.deepEqual(await readFile(path), before)
+  const broken = { keep: { length: 200, prepare: ({ page }) => page.evaluate(() => void setTimeout(() => { throw new Error("broken page") }, 500)) } }
+  await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: broken }), /keep: the page reported an error: broken page/)
   assert.deepEqual(await readFile(path), before)
   assert.deepEqual((await readdir(join(folder, "out"))).filter((name) => name.startsWith(".")), [])
 })

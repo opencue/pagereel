@@ -1,14 +1,14 @@
 /** What a scene's `run` gets: a pointer, a keyboard and time, all recorded frame by frame. */
 const ease = (p) => p * p * p * (p * (6 * p - 15) + 10) // minimum jerk: how a hand moves
 
-export function createStage({ page, step, ms, cursor }) {
+export function createStage({ page, evaluate, step, ms, cursor }) {
   let at = [0, 0]
   let held = false
 
   const put = async (x, y) => {
     at = [x, y]
     await page.mouse.move(x, y)
-    if (cursor) await page.evaluate(([px, py]) => window.__reelCursor?.at(px, py), at)
+    if (cursor) await evaluate(([px, py]) => window.__reelCursor?.at(px, py), at)
   }
   /** A selector (its centre), `[x, y]`, or `{ on: selector, x, y }` with an offset from the centre. */
   const point = async (target) => {
@@ -49,13 +49,13 @@ export function createStage({ page, step, ms, cursor }) {
     down: async () => {
       held = true
       await page.mouse.down()
-      if (cursor) await page.evaluate(() => window.__reelCursor?.down())
+      if (cursor) await evaluate(() => window.__reelCursor?.down())
       await step()
     },
     up: async () => {
       held = false
       await page.mouse.up()
-      if (cursor) await page.evaluate(() => window.__reelCursor?.up())
+      if (cursor) await evaluate(() => window.__reelCursor?.up())
       await step()
     },
     click: async (target, duration) => {
@@ -85,8 +85,8 @@ export function createStage({ page, step, ms, cursor }) {
       await step()
     },
     scroll: async (by, duration = 900) => {
-      const from = await page.evaluate(() => window.scrollY)
-      await over(duration, (p) => page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + by * ease(p)))
+      const from = await evaluate(() => window.scrollY)
+      await over(duration, (p) => evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + by * ease(p)))
     },
   }
   return stage

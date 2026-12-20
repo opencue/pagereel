@@ -42,18 +42,20 @@ async function recordScene(browser, base, name, scene, options) {
     let frames = 0
     let stage
     const pointer = { attributes: {}, size: 20, ...set.cursor }
-    const tick = async () => {
+    const evaluate = async (script, value) => {
       for (let tries = 0; ; tries++) {
         try {
-          const shown = await page.evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), ms)
-          if (set.cursor && stage && !shown) await page.evaluate(installCursor, { ...pointer, ...stage.state() })
-          return
+          return await page.evaluate(script, value)
         } catch (error) {
           // A link or a form went to another page meanwhile: go on there.
           if (tries === 3 || !/context was destroyed|navigat/i.test(error.message)) throw error
           await page.waitForLoadState("load")
         }
       }
+    }
+    const tick = async () => {
+      const shown = await evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), ms)
+      if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
     const draw = async () => {
       const time = frames * ms
@@ -78,7 +80,7 @@ async function recordScene(browser, base, name, scene, options) {
       }
     }
     if (set.cursor) await page.evaluate(installCursor, pointer)
-    stage = createStage({ page, step, ms, cursor: Boolean(set.cursor) })
+    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor) })
     if (scene.start) await stage.place(scene.start)
     if (scene.prepare) await scene.prepare(stage)
     await stage.wait(400)
@@ -94,6 +96,7 @@ async function recordScene(browser, base, name, scene, options) {
       while (frames < total) await step()
     }
     if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
+    if (errors.length && !set.ignoreErrors) throw new Error(`the page reported an error: ${errors.join("; ")}`)
     await video.finish()
     return { name, frames, seconds: (frames * ms) / 1000, errors, files: set.formats.map((format) => `${file}.${format}`) }
   } catch (error) {

@@ -45,19 +45,15 @@ try {
         if (!(options.fps > 0)) throw new Error("--fps takes a number")
       }
       const started = Date.now()
-      let failed = false
       await record(config, {
         ...options,
-        onScene: ({ name, frames, seconds, errors, files }) => {
+        onScene: ({ name, frames, seconds, files }) => {
           Promise.all(files.map(async (path) => `${path} (${Math.round((await stat(path)).size / 1024)} KB)`)).then((list) =>
             console.log(`${name}: ${seconds.toFixed(1)} s, ${frames} frames → ${list.join(", ")}`),
           )
-          for (const error of errors) console.error(`${name}: page error: ${error}`)
-          failed ||= errors.length > 0
         },
       })
       console.log(`Done in ${Math.round((Date.now() - started) / 1000)} s`)
-      if (failed) process.exitCode = 1
     }
   }
 } catch (error) {

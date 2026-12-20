@@ -65,7 +65,9 @@ Use `wait` instead of Playwright's `waitFor…`: the page only moves while frame
 ### Settings, for all scenes or one
 
 `width`, `height`, `scale` (2), `outputWidth`, `fps` (50), `formats` (`["webp"]`), `quality` (80), `colorScheme`,
-`cursor` (`false`, or `{ size, attributes }`), `browser` (a path), `args` (browser flags).
+`cursor` (`false`, or `{ size, attributes }`), `browser` (a path), `args` (browser flags), `ignoreErrors` (an uncaught error in the page fails the recording otherwise).
+
+A recording that fails leaves the earlier files as they were.
 
 ## On GitHub Actions
 

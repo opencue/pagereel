@@ -25,7 +25,7 @@
   .cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 24px }
   .card { border: 1px solid #1f1f1f; border-radius: 12px; background: #0a0a0a; overflow: hidden; transition: transform .25s, border-color .25s }
   .card:hover { transform: translateY(-4px); border-color: #4a4a4a }
-  .card svg { display: block; width: 100%; height: 196px; border-bottom: 1px solid #1f1f1f; background: radial-gradient(circle at 50% 115%, #1d1d20, #0a0a0a 70%) }
+  .card svg { display: block; width: 100%; height: 196px; border-bottom: 1px solid #1f1f1f; background: #0a0a0a /* flat: compresses without traces */ }
   .card div { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: 14px 14px 14px 16px }
   .card h2 { font-size: 14px; font-weight: 500 }
   .card button { grid-area: 1 / 2 / 3; width: 68px; height: 32px; background: #ededed; border-color: #ededed; color: #000; font-weight: 500 }

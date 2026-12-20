@@ -93,6 +93,11 @@ export function createStage({ page, evaluate, step, ms, cursor, camera, overlay,
     /** Brings the camera closer. `follow` then keeps the pointer in view. */
     zoom: async (target, { level = 2, duration = 900 } = {}) => {
       const [x, y] = await point(target)
+      const { width, height } = page.viewportSize()
+      if (x < 0 || y < 0 || x > width || y > height) {
+        const name = typeof target === "string" ? target : JSON.stringify(target)
+        throw new Error(`Cannot zoom to ${name}: it is outside the visible part of the page. Bring it into view with scroll() first`)
+      }
       camera.to({ x, y, zoom: level }, duration)
       await stage.wait(duration)
     },

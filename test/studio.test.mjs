@@ -3,8 +3,10 @@ import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { pathToFileURL } from "node:url"
 import { after, before, test } from "node:test"
 import { record } from "../src/index.mjs"
+import { init } from "../src/init.mjs"
 
 let folder
 before(async () => {
@@ -82,10 +84,29 @@ test("a viewport that the scene sets itself is kept", async () => {
   // The caption is in the middle of the page as it is now, not of the one in the settings.
   const said = { ...phone, length: undefined, run: async ({ caption, wait }) => (await caption("Hello there"), wait(400)) }
   await record({ ...settings(), scenes: { said } })
-  const row = execFileSync("ffmpeg", ["-v", "error", "-sseof", "-0.1", "-i", join(folder, "out", "said.mp4"), "-vf", "crop=400:2:0:546", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).subarray(0, 400)
+  const row = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "said.mp4"), "-vf", "crop=400:2:0:546", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).subarray(-400) // of the last frame
   const dark = [...row.keys()].filter((x) => row[x] < 110)
   assert.ok(dark.length > 60 && Math.abs((dark[0] + dark.at(-1)) / 2 - 200) < 8, `${dark[0]}..${dark.at(-1)}`)
   await assert.rejects(record({ ...settings(), scenes: { phone: { ...phone, run: ({ zoom }) => zoom([50, 50]) } } }), /instead of page.setViewportSize/)
+})
+
+test("a zoom to something out of view says so", async () => {
+  await writeFile(join(folder, "site", "below.html"), `<body style="margin:0;height:1500px"><div id="low" style="margin-top:900px">Low</div>`)
+  const scene = (run) => ({ ...settings(), scenes: { below: { path: "below.html", run } } })
+  await assert.rejects(record(scene(({ zoom }) => zoom("#low"))), /Cannot zoom to #low.*scroll\(\) first/)
+  await assert.rejects(record(scene(async ({ scroll, zoom }) => (await scroll(1200, 80), await zoom("#low")))), /Cannot zoom to #low/)
+  await record(scene(async ({ scroll, zoom }) => (await scroll(800, 80), await zoom("#low", { duration: 80 }))))
+})
+
+test("the config that `init` writes records a page without any form", async () => {
+  const start = await mkdtemp(join(tmpdir(), "pagereel-start-"))
+  await mkdir(join(start, "dist"))
+  await writeFile(join(start, "dist", "index.html"), "<h1>Only words</h1>")
+  await init(start)
+  const { default: config } = await import(pathToFileURL(join(start, "reel.config.mjs")).href)
+  const [result] = await record({ ...config, serve: join(start, "dist"), out: join(start, "docs"), fps: 10, formats: ["mp4"] })
+  assert.ok(result.frames > 20)
+  await rm(start, { recursive: true, force: true })
 })
 
 test("a frame goes around the picture, also while zoomed in", async () => {

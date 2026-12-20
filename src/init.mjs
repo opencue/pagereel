@@ -8,12 +8,13 @@ export default {
   width: 720, height: 324, outputWidth: 1080,
   scenes: {
     demo: {
-      path: "?demo",
       start: [360, 290],
-      run: async ({ click, type, wait }) => {
-        await click("input")
-        await type("pagereel")
-        await wait(1500)
+      run: async ({ move, zoom, wait, zoomOut }) => {
+        await move([240, 120])
+        await zoom([240, 120], { level: 1.6 })
+        await wait(800)
+        await zoomOut()
+        // Now your own page: await click("input"); await type("hello"); await press("Enter")
       },
     },
   },

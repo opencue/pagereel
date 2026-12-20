@@ -54,7 +54,7 @@ export default {
 | `drag(from, to, ms?)` | press, pull, let go |
 | `type(text)`, `press(key)` | keyboard |
 | `scroll(px, ms?)`, `wait(ms)` | time passes |
-| `zoom(target, { level = 2, duration })`, `zoomOut(ms?)` | the camera |
+| `zoom(target, { level = 2, duration })`, `zoomOut(ms?)` | the camera; `scroll` first if the target is out of view |
 | `follow(true)` | while zoomed in, keep the pointer in view |
 | `caption(text, { at: "top" })`, `caption(null)` | words over the picture |
 | `page` | the [Playwright page](https://playwright.dev/docs/api/class-page) |

@@ -62,10 +62,11 @@ export function installOverlay({ theme = "dark", attributes = {}, state } = {}) 
       current.classList.add("out")
     }
     current = show(text, at)
-    host.style.transition = "none"
+    // Important: a page may switch off all transitions, and the end of this one clears the old words.
+    host.style.setProperty("transition", "none", "important")
     host.style.setProperty(progress, "0")
     void host.offsetWidth // Give each change its own transition, even mid-fade.
-    host.style.transition = `${progress} .16s ease-out`
+    host.style.setProperty("transition", `${progress} .16s ease-out`, "important")
     host.style.setProperty(progress, "1")
   }
   function keys(list) {

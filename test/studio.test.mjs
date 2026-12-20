@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -88,6 +89,20 @@ test("a viewport that the scene sets itself is kept", async () => {
   const dark = [...row.keys()].filter((x) => row[x] < 110)
   assert.ok(dark.length > 60 && Math.abs((dark[0] + dark.at(-1)) / 2 - 200) < 8, `${dark[0]}..${dark.at(-1)}`)
   await assert.rejects(record({ ...settings(), scenes: { phone: { ...phone, run: ({ zoom }) => zoom([50, 50]) } } }), /instead of page.setViewportSize/)
+})
+
+test("a frame waits for the picture in its background, and says when there is none", async (t) => {
+  const server = createServer((request, response) => {
+    if (request.url !== "/slow.svg") return response.writeHead(404).end()
+    setTimeout(() => response.writeHead(200, { "content-type": "image/svg+xml" }).end(`<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="#f00"/></svg>`), 700)
+  })
+  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve))
+  t.after(() => server.close())
+  const at = `http://127.0.0.1:${server.address().port}`
+  const scene = (name) => record({ ...settings(), frame: { padding: 40, background: `url(${at}/${name})` }, scenes: { pictured: { length: 80 } } })
+  await scene("slow.svg")
+  assert.ok(red(pixel("pictured.mp4", 10, 10)), `${pixel("pictured.mp4", 10, 10)}`)
+  await assert.rejects(scene("none.svg"), /background picture did not load/)
 })
 
 test("without a pointer, following leaves the zoom where it is", async () => {

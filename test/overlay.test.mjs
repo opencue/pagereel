@@ -116,6 +116,22 @@ describe("overlay", () => {
     assert.deepEqual(gone, [])
   })
 
+  test("a page without transitions does not keep old words", async () => {
+    const left = await page.evaluate(async () => {
+      const style = document.createElement("style")
+      style.textContent = "*, ::before { transition: none !important; animation: none !important }"
+      document.head.append(style)
+      window.__reelOverlay.caption("Gone soon")
+      await window.__reel.step(300)
+      const shown = root.querySelectorAll("p").length
+      window.__reelOverlay.caption(null)
+      await window.__reel.step(300)
+      style.remove()
+      return [shown, root.querySelectorAll("p").length]
+    })
+    assert.deepEqual(left, [1, 0])
+  })
+
   test("reinstalling after navigation restores one visible overlay without animating", async () => {
     const state = await page.evaluate(async () => {
       window.__reelOverlay.caption("Find", { at: "top" })

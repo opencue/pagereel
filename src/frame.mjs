@@ -46,9 +46,19 @@ export async function drawFrame(browser, options) {
         width:${10 * scale}px; height:${10 * scale}px; border-radius:50%; background:#ff605c;
         box-shadow:${16 * scale}px 0 #ffbd44, ${32 * scale}px 0 #00ca4e }
     </style><main>${top ? "<header><div></div></header>" : ""}</main>`)
-    await page.evaluate(({ background, bar }) => {
+    await page.evaluate(async ({ background, bar }) => {
       document.documentElement.style.background = background
       if (typeof bar === "string") document.querySelector("div").textContent = bar
+      // A screenshot does not wait for the pictures of a background.
+      const { backgroundImage } = getComputedStyle(document.documentElement)
+      const late = new Promise((_, reject) => setTimeout(reject, 20000))
+      await Promise.all([...backgroundImage.matchAll(/url\("((?:[^"\\]|\\.)*)"\)/g)].map(async ([, url]) => {
+        const picture = new Image()
+        picture.src = url.replace(/\\(.)/g, "$1")
+        await Promise.race([picture.decode(), late]).catch(() => {
+          throw new Error(`The frame's background picture did not load: ${url.slice(0, 200)}`)
+        })
+      }))
     }, { background, bar })
     await page.screenshot({ path: back })
     await page.setContent(`<!doctype html><style>

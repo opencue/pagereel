@@ -84,12 +84,7 @@ export function createStage({ page, evaluate, step, ms, cursor, camera, overlay,
     },
     press: async (key) => {
       if (keys) {
-        await overlay()
-        await evaluate((caps) => {
-          window.__reelOverlay.keys(caps)
-          clearTimeout(window.__reelKeys)
-          window.__reelKeys = setTimeout(() => window.__reelOverlay.keys(null), 1100)
-        }, keyCaps(key))
+        await keys(keyCaps(key))
         await stage.wait(180) // seen first, then felt
       }
       await page.keyboard.press(key)

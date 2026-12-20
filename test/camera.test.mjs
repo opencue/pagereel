@@ -123,3 +123,17 @@ test("rejects non-finite inputs before changing state", () => {
   assert.deepEqual(c.view(), full)
   assert.equal(c.moving(), false)
 })
+
+test("following never loses a fast pointer", () => {
+  const camera = createCamera({ width: 960, height: 540, ms: 20 })
+  camera.to({ x: 120, y: 135, zoom: 4 }, 200)
+  for (let i = 0; i < 12; i++) camera.step([120, 135])
+  camera.follow(true)
+  for (let i = 1; i <= 10; i++) {
+    const [x, y] = [120 + 72 * i, 135 + 39 * i]
+    camera.step([x, y])
+    const view = camera.view()
+    assert.ok(x > view.x && x < view.x + view.width && y > view.y && y < view.y + view.height, `${x},${y}`)
+    assert.ok(view.x >= 0 && view.x + view.width <= 960 && view.y >= 0 && view.y + view.height <= 540)
+  }
+})

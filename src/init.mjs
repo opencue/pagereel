@@ -32,6 +32,7 @@ jobs:
       names: \${{ steps.list.outputs.names }}
     steps:
       - uses: actions/checkout@v4
+      - run: npm ci # the config may import from your project
       - id: list
         run: echo "names=\$(npx -y github:opencue/pagereel --list)" >> "\$GITHUB_OUTPUT"
   record:

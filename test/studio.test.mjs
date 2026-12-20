@@ -72,6 +72,22 @@ test("captions stay through a link, and pressed keys show", async () => {
     await wait(200)
     there = await page.evaluate(() => [location.pathname, JSON.stringify(window.__reelOverlay.state())])
   }
+  let later
+  const jump = async ({ page, caption, press, wait }) => {
+    await caption("First")
+    await page.goto(new URL("next.html", page.url()).href)
+    await caption("Second")
+    await press("Enter")
+    await page.goto(new URL("index.html", page.url()).href)
+    await press("Escape")
+    const shown = await page.evaluate(() => window.__reelOverlay.state())
+    await page.goto(new URL("next.html", page.url()).href)
+    await wait(1300)
+    later = [shown, await page.evaluate(() => window.__reelOverlay.state())]
+  }
+  await record({ ...settings(), keys: true, scenes: { jump: { run: jump } } })
+  assert.deepEqual([later[0].text, later[0].keys], ["Second", ["Escape"]])
+  assert.deepEqual([later[1].text, later[1].keys], ["Second", null])
   const [result] = await record({ ...settings(), keys: true, scenes: { words: { run } } })
   assert.equal(there[0], "/next.html")
   assert.match(there[1], /Still <b>here<\/b>/)

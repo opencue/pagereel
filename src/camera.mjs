@@ -69,7 +69,8 @@ export function createCamera({ width, height, ms }) {
     } else if (following && current.zoom > 1) {
       const drift = (at, size, point, limit) => {
         const target = clamp(at, point - size * 0.7, point - size * 0.3)
-        return at + (clamp(target, 0, limit - size) - at) * (1 - Math.exp(-ms / 140))
+        const eased = at + (clamp(target, 0, limit - size) - at) * (1 - Math.exp(-ms / 140))
+        return clamp(eased, point - size * 0.92, point - size * 0.08) // never out of the picture
       }
       current = crop(drift(current.x, current.width, x, width),
         drift(current.y, current.height, y, height), current.zoom)

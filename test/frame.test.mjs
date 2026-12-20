@@ -91,3 +91,21 @@ for (const framed of [false, true]) {
     })
   }
 }
+
+test("a sheet that is full does not end a longer recording", async (t) => {
+  const folder = await mkdtemp(join(tmpdir(), "pagereel-long-"))
+  t.after(() => rm(folder, { recursive: true, force: true }))
+  const frame = { back: join(folder, "back.png"), mask: join(folder, "mask.png"), x: 16, y: 16, width: 96, height: 96 }
+  ffmpeg("-f", "lavfi", "-i", "color=blue:s=96x96", "-frames:v", "1", frame.back)
+  ffmpeg("-f", "lavfi", "-i", "color=white:s=64x64", "-frames:v", "1", frame.mask)
+  const [red, green] = [jpeg("red"), jpeg("lime")]
+  for (const framed of [false, true]) {
+    const file = join(folder, `long-${framed}`)
+    const video = encoder({ file, formats: ["webp", "mp4"], frame: framed ? frame : undefined, fps: 50, width: 64, quality: 80, sheet: true })
+    t.after(() => video.abort())
+    for (let i = 0; i < 1200; i++) await video.write(i % 2 ? red : green)
+    await video.finish()
+    const name = join(folder, `.${process.pid}.long-${framed}.mp4`)
+    assert.equal(Number.parseInt(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", name])), 1200)
+  }
+})

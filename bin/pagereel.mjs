@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs"
 import { stat } from "node:fs/promises"
 import { dirname, resolve } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -32,7 +33,8 @@ try {
   })
   if (values.help) {
     console.log(HELP)
-  } else if (positionals[0] === "init") {
+  } else if (positionals.join() === "init" && values.config === "reel.config.mjs" && !existsSync(values.config)) {
+    // (With a config in place, `init` is a scene like any other.)
     for (const path of await init(process.cwd())) console.log(`created ${path}`)
   } else {
     const file = resolve(values.config)

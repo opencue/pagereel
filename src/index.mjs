@@ -81,9 +81,22 @@ async function recordScene(browser, base, name, scene, options) {
     let words // what the overlay shows, for the next page
     const overlay = () => evaluate(installOverlay, { attributes: pointer.attributes, ...set.overlay, state: words })
     const showOverlay = async () => {
-      if (words) return
+      if (await evaluate(() => Boolean(window.__reelOverlay))) return
       await overlay()
       words = await evaluate(() => window.__reelOverlay.state())
+    }
+    // Counted here: the page that showed the keys may be gone by then.
+    let keysLeft = 0
+    const showKeys = async (caps) => {
+      await showOverlay()
+      await evaluate((list) => window.__reelOverlay.keys(list), caps)
+      keysLeft = Math.ceil(1100 / ms)
+    }
+    const hideKeys = async () => {
+      if (keysLeft && --keysLeft === 0) {
+        await showOverlay()
+        await evaluate(() => window.__reelOverlay.keys(null))
+      }
     }
     const tick = async (fresh) => {
       const [shown, said] = await evaluate(async ([by, fresh, view]) => {
@@ -114,6 +127,7 @@ async function recordScene(browser, base, name, scene, options) {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
       if (stage) camera.step(stage.state().at)
+      await hideKeys()
       await tick(false)
       // The reel stands still while another page loads, however long the network takes,
       // and the new one starts with a single step.
@@ -141,7 +155,7 @@ async function recordScene(browser, base, name, scene, options) {
       }
     }
     if (set.cursor) await page.evaluate(installCursor, pointer)
-    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor), camera, overlay: showOverlay, keys: set.keys })
+    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor), camera, overlay: showOverlay, keys: set.keys && showKeys })
     if (scene.start) await stage.place(scene.start)
     if (scene.prepare) await scene.prepare(stage)
     await stage.wait(400)

@@ -14,7 +14,8 @@ export function encoder({ file, fps, width, formats, quality, sheet, frame }) {
   const scale = `scale=${width}:-2:flags=lanczos`
   const palette = "split[a][b];[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle"
   const gif = `fps=25:round=down:eof_action=pass,${scale},${palette}` // the fastest even rate every viewer keeps
-  const tiles = "fps=5:round=down:eof_action=pass,scale=360:-2,tile=4x10"
+  // One sheet, without `-frames:v 1`: older ffmpeg ends the whole recording once that output is done.
+  const tiles = "fps=5:round=down:eof_action=pass,select='lt(n,40)',scale=360:-2,tile=4x10"
   const inputs = ["-f", "image2pipe", "-c:v", "mjpeg", "-framerate", `${fps}`, "-i", "-"]
   if (frame) {
     const branches = formats.map((format) => (format === "gif" ? gif : scale))
@@ -42,7 +43,7 @@ export function encoder({ file, fps, width, formats, quality, sheet, frame }) {
       : map(i, scale)
     return [...source, ...codec, part(`${file}.${format}`)]
   })
-  if (sheet) outputs.push(...map(formats.length, tiles), "-frames:v", "1", part(`${file}.sheet.png`))
+  if (sheet) outputs.push(...map(formats.length, tiles), "-update", "1", part(`${file}.sheet.png`))
 
   const ffmpeg = spawn("ffmpeg", ["-v", "error", "-y", ...inputs, ...outputs], { stdio: ["pipe", "ignore", "pipe"] })
   let complaint = ""
@@ -55,7 +56,11 @@ export function encoder({ file, fps, width, formats, quality, sheet, frame }) {
   ended.catch(() => {}) // also awaited below
   return {
     write: async (frame) => {
-      if (!ffmpeg.stdin.write(frame)) await Promise.race([once(ffmpeg.stdin, "drain"), ended])
+      if (!ffmpeg.stdin.write(frame)) {
+        // When ffmpeg is gone, its own words say more than "write EPIPE".
+        await Promise.race([once(ffmpeg.stdin, "drain").catch(() => ended), ended])
+        if (ffmpeg.exitCode !== null) throw new Error("ffmpeg stopped before the end")
+      }
     },
     finish: async () => {
       ffmpeg.stdin.end()

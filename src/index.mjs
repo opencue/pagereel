@@ -11,7 +11,7 @@ import { installOverlay } from "./overlay.mjs"
 import { serve } from "./serve.mjs"
 import { createStage } from "./stage.mjs"
 
-const DEFAULTS = { width: 960, height: 540, scale: 2, fps: 50, quality: 80, formats: ["webp"], cursor: {}, args: [] }
+const DEFAULTS = { width: 960, height: 540, scale: 2, fps: 50, quality: 90, formats: ["webp"], cursor: {}, args: [] }
 
 /** Gives a config its types in an editor. */
 export const defineReel = (config) => config
@@ -78,6 +78,10 @@ async function recordScene(browser, base, name, scene, options) {
       }
     }
     const camera = createCamera({ width: set.width, height: set.height, ms })
+    const view = () => {
+      const now = camera.view()
+      return now.zoom > 1 ? now : { x: 0, y: 0, ...page.viewportSize(), zoom: 1 } // a scene may have resized the page
+    }
     let words // what the overlay shows, for the next page
     const overlay = () => evaluate(installOverlay, { attributes: pointer.attributes, ...set.overlay, state: words })
     const showOverlay = async () => {
@@ -105,12 +109,12 @@ async function recordScene(browser, base, name, scene, options) {
         const begun = window.__reel.steps > 0
         if (fresh ? !begun : begun || document.readyState === "complete") await window.__reel.step(by)
         return [Boolean(window.__reelCursor), window.__reelOverlay?.state(), [window.scrollX, window.scrollY]]
-      }, [ms, fresh, camera.view()])
+      }, [ms, fresh, view()])
       scrolled = scroll
       if (said) words = said
       else if (words) {
         await overlay()
-        await evaluate((view) => window.__reelOverlay.view(view), camera.view())
+        await evaluate((now) => window.__reelOverlay.view(now), view())
       }
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
@@ -148,7 +152,7 @@ async function recordScene(browser, base, name, scene, options) {
         await tick(true)
       }
       if (!video) return
-      await look(camera.view())
+      await look(view())
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
       await video.write(Buffer.from(data, "base64"))
       frames++
@@ -215,6 +219,7 @@ export async function record(config, { only = [], onScene, ...options } = {}) {
   // Two scenes must not write the same file, also where upper and lower case are one.
   const files = new Map()
   for (const [name, { out = set.out }] of Object.entries(scenes)) {
+    if (only.length && !only.includes(name)) continue
     const file = resolve(join(out, name)).toLowerCase()
     if (files.has(file)) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
     files.set(file, name)

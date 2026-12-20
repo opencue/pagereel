@@ -32,7 +32,7 @@ export interface Settings {
   fps?: number
   /** Default ["webp"]. */
   formats?: ("webp" | "gif" | "mp4")[]
-  /** WebP quality, 0 to 100. Default 80. */
+  /** WebP quality, 0 to 100. Default 90: less leaves traces of earlier frames in dark gradients. */
   quality?: number
   /** Default "light". */
   colorScheme?: "dark" | "light" | "no-preference"

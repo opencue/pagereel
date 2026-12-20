@@ -80,7 +80,7 @@ overlay: { theme: "light" },   // captions and keys
 
 ### Settings, for all scenes or one
 
-`width`, `height`, `scale` (2), `outputWidth`, `fps` (50), `formats` (`["webp"]`), `quality` (80), `colorScheme`,
+`width`, `height`, `scale` (2), `outputWidth`, `fps` (50), `formats` (`["webp"]`), `quality` (90; less leaves traces of earlier frames in dark gradients), `colorScheme`,
 `cursor` (`false`, or `{ size, attributes }`), `frame`, `keys`, `overlay`, `jobs` (scenes at the same time, 1), `browser` (a path), `args` (browser flags), `ignoreErrors` (an uncaught error in the page fails the recording otherwise).
 
 A scene that fails leaves its earlier files as they were; scenes recorded before it keep their new ones.

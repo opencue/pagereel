@@ -79,6 +79,12 @@ test("a viewport that the scene sets itself is kept", async () => {
   const phone = { prepare: ({ page }) => page.setViewportSize({ width: 200, height: 300 }), length: 80 }
   await record({ ...settings(), outputWidth: 400, scenes: { phone } })
   assert.equal(size("phone.mp4"), "400,600,2")
+  // The caption is in the middle of the page as it is now, not of the one in the settings.
+  const said = { ...phone, length: undefined, run: async ({ caption, wait }) => (await caption("Hello there"), wait(400)) }
+  await record({ ...settings(), scenes: { said } })
+  const row = execFileSync("ffmpeg", ["-v", "error", "-sseof", "-0.1", "-i", join(folder, "out", "said.mp4"), "-vf", "crop=400:2:0:546", "-frames:v", "1", "-pix_fmt", "gray", "-f", "rawvideo", "-"]).subarray(0, 400)
+  const dark = [...row.keys()].filter((x) => row[x] < 110)
+  assert.ok(dark.length > 60 && Math.abs((dark[0] + dark.at(-1)) / 2 - 200) < 8, `${dark[0]}..${dark.at(-1)}`)
   await assert.rejects(record({ ...settings(), scenes: { phone: { ...phone, run: ({ zoom }) => zoom([50, 50]) } } }), /instead of page.setViewportSize/)
 })
 
@@ -134,6 +140,8 @@ test("several at once come back in order, and a failure stops the rest", async (
   const after = []
   await assert.rejects(record({ ...settings(), scenes: bad }, { onScene: ({ name }) => after.push(name) }), /bad: .*404/)
   assert.deepEqual(after, [])
+  const [only] = await record({ ...settings(), scenes: { demo: { length: 40 }, Demo: {} } }, { only: ["demo"] })
+  assert.equal(only.frames, 1)
   for (const other of ["./Demo", "/demo"]) await assert.rejects(record({ ...settings(), scenes: { demo: {}, [other]: {} } }), /same file/)
   await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
 })

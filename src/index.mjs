@@ -183,7 +183,7 @@ async function recordScene(browser, base, name, scene, options) {
     let frame
     if (set.frame) {
       folder = await mkdtemp(join(tmpdir(), "pagereel-"))
-      frame = await drawFrame(browser, { width: set.width, height: set.height, scale: set.scale, frame: set.frame === true ? {} : set.frame, folder })
+      frame = await drawFrame(browser, { width: set.width, height: set.height, scale: set.scale, frame: set.frame === true ? {} : set.frame, folder, base: address })
     }
     video = encoder({ file, fps: set.fps, frame, width: set.outputWidth ?? frame?.width ?? set.width * set.scale, formats: set.formats, quality: set.quality, sheet: set.sheet })
     await scene.run?.(stage)

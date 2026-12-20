@@ -103,6 +103,14 @@ test("a frame waits for the picture in its background, and says when there is no
   await scene("slow.svg")
   assert.ok(red(pixel("pictured.mp4", 10, 10)), `${pixel("pictured.mp4", 10, 10)}`)
   await assert.rejects(scene("none.svg"), /background picture did not load/)
+  // Also one of the recorded site itself.
+  await writeFile(join(folder, "site", "own.svg"), `<svg xmlns="http://www.w3.org/2000/svg" width="9" height="9"><rect width="9" height="9" fill="#f00"/></svg>`)
+  const own = (url) => record({ ...settings(), frame: { padding: 40, background: `url(${url}) center/cover` }, scenes: { own: { length: 80 } } })
+  for (const url of ["/own.svg", "own.svg"]) {
+    await own(url)
+    assert.ok(red(pixel("own.mp4", 10, 10)), `${url}: ${pixel("own.mp4", 10, 10)}`)
+  }
+  await assert.rejects(own("/missing.svg"), /background picture did not load/)
 })
 
 test("without a pointer, following leaves the zoom where it is", async () => {

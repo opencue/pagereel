@@ -23,7 +23,7 @@ export function frameLayout({ width, height, scale, frame = {} }) {
 export async function drawFrame(browser, options) {
   const layout = frameLayout(options)
   const { x, y, width, height } = layout
-  const { folder, scale, frame = {} } = options
+  const { folder, scale, frame = {}, base } = options
   const { background = "radial-gradient(110% 130% at 50% 0, #34343b, #09090b)", radius = 12, shadow = true, theme = "dark", bar } = frame
   const back = join(folder, "back.png")
   const mask = join(folder, "mask.png")
@@ -46,7 +46,9 @@ export async function drawFrame(browser, options) {
         width:${10 * scale}px; height:${10 * scale}px; border-radius:50%; background:#ff605c;
         box-shadow:${16 * scale}px 0 #ffbd44, ${32 * scale}px 0 #00ca4e }
     </style><main>${top ? "<header><div></div></header>" : ""}</main>`)
-    await page.evaluate(async ({ background, bar }) => {
+    await page.evaluate(async ({ background, bar, base }) => {
+      // `url(/photo.jpg)` is a picture of the recorded site.
+      if (base) document.head.appendChild(document.createElement("base")).href = base
       document.documentElement.style.background = background
       if (typeof bar === "string") document.querySelector("div").textContent = bar
       // A screenshot does not wait for the pictures of a background.
@@ -59,7 +61,7 @@ export async function drawFrame(browser, options) {
           throw new Error(`The frame's background picture did not load: ${url.slice(0, 200)}`)
         })
       }))
-    }, { background, bar })
+    }, { background, bar, base })
     await page.screenshot({ path: back })
     await page.setContent(`<!doctype html><style>
       html { background:black }

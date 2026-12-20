@@ -100,6 +100,16 @@ async function recordScene(browser, base, name, scene, options) {
       }
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
+    // The page notices nothing of this: no resize, and clicks still land. A screenshot's `clip` would
+    // zoom too, but its size in pixels changes with the zoom. Offset and scale count in device pixels.
+    let seen = { x: 0, y: 0, zoom: 1 }
+    const look = async ({ x, y, zoom }) => {
+      if (x === seen.x && y === seen.y && zoom === seen.zoom) return
+      seen = { x, y, zoom }
+      const { width, height, scale } = set
+      const viewport = zoom > 1 ? { viewport: { x: x * scale, y: y * scale, width, height, scale: zoom / scale } } : {}
+      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false, ...viewport })
+    }
     const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
@@ -112,9 +122,8 @@ async function recordScene(browser, base, name, scene, options) {
         await tick(true)
       }
       if (!video) return
-      const { zoom, ...box } = camera.view()
-      const clip = zoom > 1 ? { clip: { ...box, scale: zoom } } : {}
-      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true, ...clip })
+      await look(camera.view())
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
       await video.write(Buffer.from(data, "base64"))
       frames++
     }

@@ -32,6 +32,26 @@ test("the camera brings a corner to fill the picture, and goes back", async () =
   assert.ok(red(pixel("again.mp4", 560, 340)))
 })
 
+test("zooming is the same at one device pixel, unseen by the page, and clicks land", async () => {
+  let page1
+  const run = async ({ page, zoom, click }) => {
+    await page.evaluate(() => {
+      window.resized = 0
+      addEventListener("resize", () => resized++)
+      document.querySelector("#red").onclick = () => { window.hit = true }
+    })
+    await zoom("#red", { level: 2.3, duration: 200 })
+    await click("#red")
+    page1 = await page.evaluate(() => [resized, window.hit, innerWidth, devicePixelRatio])
+  }
+  const [result] = await record({ ...settings(), scale: 1, scenes: { one: { run } } })
+  assert.deepEqual(page1, [0, true, 320, 1])
+  assert.equal(size("one.mp4"), `320,200,${result.frames}`)
+  // 2.3x shows 139x87 px, kept inside the page: from 180.9, 113; the middle of the square is at 228, 131.
+  assert.ok(red(pixel("one.mp4", 228, 130)), `${pixel("one.mp4", 228, 130)}`)
+  assert.ok(!red(pixel("one.mp4", 160, 130)))
+})
+
 test("a frame goes around the picture, also while zoomed in", async () => {
   const [result] = await record({ ...settings(), scenes: { framed: { frame: { padding: 40, background: "#0f0", shadow: false, bar: "a <b> title" }, run: ({ zoom }) => zoom("#red", { level: 5, duration: 200 }) } } })
   const [width, height, frames] = size("framed.mp4").split(",").map(Number)

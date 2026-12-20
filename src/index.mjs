@@ -74,7 +74,9 @@ async function recordScene(browser, base, name, scene, options) {
     }
     const tick = async (fresh) => {
       const shown = await evaluate(async ([by, fresh]) => {
-        if (!fresh || !window.__reel.steps) await window.__reel.step(by)
+        // A page that is still loading starts once it has: `fresh` comes after that.
+        const begun = window.__reel.steps > 0
+        if (fresh ? !begun : begun || document.readyState === "complete") await window.__reel.step(by)
         return Boolean(window.__reelCursor)
       }, [ms, fresh])
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })

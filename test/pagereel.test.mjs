@@ -204,6 +204,7 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   const dead = { path: "dead.html", run: ({ click }) => click("a") }
   await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { dead } }), /gone\.html answered 404/)
   const server = createServer((request, response) => setTimeout(() => {
+    if (request.url === "/late.js") return response.end("addEventListener('load', () => requestAnimationFrame(() => { document.body.style.background = '#f00' }))")
     const status = { "/old": 302, "/red": 200, "/broken": 200 }[request.url] ?? 404
     response.writeHead(status, { location: "/new", "content-type": "text/html" })
     response.end(request.url === "/broken" ? "<script>throw new Error('broken start')</script>" : "<body style='background:#f00'>")
@@ -212,10 +213,13 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   const origin = `http://127.0.0.1:${server.address().port}`
   const leave = (href) => record({ ...settings(), formats: ["mp4"], scenes: { dead: { path: "dead.html", prepare: ({ page }) => page.evaluate((to) => { document.querySelector("a").href = to }, href), run: ({ click }) => click("a") } } })
   await assert.rejects(leave(`${origin}/old`), /\/new answered 404/)
-  await leave(`${origin}/red`)
-  const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "dead.mp4"), "-vf", "crop=2:2:300:180", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
-  assert.ok(pixels.at(-3) > 200 && pixels.at(-2) < 60, `last pixel: ${pixels.subarray(-3)}`)
-  for (const href of ["./", `${origin}/red`]) {
+  await writeFile(join(folder, "site", "deferred.html"), `<script defer src="${origin}/late.js"></script><body>`)
+  for (const href of [`${origin}/red`, "deferred.html"]) {
+    await leave(href)
+    const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "dead.mp4"), "-vf", "crop=2:2:300:180", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+    assert.ok(pixels.at(-3) > 200 && pixels.at(-2) < 60, `last pixel of ${href}: ${pixels.subarray(-3)}`)
+  }
+  for (const href of ["./", "deferred.html", `${origin}/red`]) {
     let steps
     await record({ ...settings(), formats: ["mp4"], scenes: { dead: { path: "dead.html", prepare: ({ page }) => page.evaluate((to) => { document.querySelector("a").href = to }, href), run: async ({ page, click }) => { await click("a"); steps = await page.evaluate(() => window.__reel.steps) } } } })
     assert.equal(steps, 1, href)

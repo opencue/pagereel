@@ -10,6 +10,9 @@ inputs:
   out:
     description: Where the files go
     default: reel
+  fonts:
+    description: Ubuntu font packages to install; runners come with hardly any
+    default: fonts-inter
   args:
     description: More command line options, such as --sheet
     default: ""
@@ -17,8 +20,10 @@ runs:
   using: composite
   steps:
     - shell: bash
+      env:
+        FONTS: ${{ inputs.fonts }}
       run: |
-        command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+        command -v ffmpeg >/dev/null && [ -z "$FONTS" ] || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg $FONTS; }
         cd "$GITHUB_ACTION_PATH" && npm ci --omit=dev --no-audit --no-fund
     - shell: bash
       env:

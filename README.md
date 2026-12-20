@@ -98,6 +98,8 @@ jobs:
           path: reel
 ```
 
+The action installs ffmpeg and the Inter font; name other Ubuntu font packages in `fonts`.
+
 ## Limits
 
 `<video>`, animated images, web workers and iframes keep their own time.

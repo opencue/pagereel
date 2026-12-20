@@ -22,7 +22,7 @@ const PAGE = `<!doctype html><style>
   target.addEventListener("click", (e) => log.clicks.push([e.clientX, e.clientY]))
 </script>`
 const settings = () => ({ serve: join(folder, "site"), out: join(folder, "out"), width: 320, height: 200, scale: 1, fps: 25 })
-const probe = (file) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0", file], { encoding: "utf8" }).trim()
+const probe = (file) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0", file], { encoding: "utf8" }).trim().replace(/,$/, "")
 
 before(async () => {
   folder = await mkdtemp(join(tmpdir(), "pagereel-"))

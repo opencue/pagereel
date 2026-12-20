@@ -203,11 +203,19 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   await writeFile(join(folder, "site", "dead.html"), '<a href="gone.html" style="position:absolute;left:20px;top:20px">Next</a>')
   const dead = { path: "dead.html", run: ({ click }) => click("a") }
   await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { dead } }), /gone\.html answered 404/)
-  const server = createServer((request, response) => setTimeout(() => response.writeHead(request.url === "/old" ? 302 : 404, { location: "/new" }).end(), 300))
+  const server = createServer((request, response) => setTimeout(() => {
+    const status = { "/old": 302, "/red": 200, "/broken": 200 }[request.url] ?? 404
+    response.writeHead(status, { location: "/new", "content-type": "text/html" })
+    response.end(request.url === "/broken" ? "<script>throw new Error('broken start')</script>" : "<body style='background:#f00'>")
+  }, 300))
   await new Promise((done) => server.listen(0, "127.0.0.1", done))
   const origin = `http://127.0.0.1:${server.address().port}`
   const leave = (href) => record({ ...settings(), formats: ["mp4"], scenes: { dead: { path: "dead.html", prepare: ({ page }) => page.evaluate((to) => { document.querySelector("a").href = to }, href), run: ({ click }) => click("a") } } })
   await assert.rejects(leave(`${origin}/old`), /\/new answered 404/)
+  await leave(`${origin}/red`)
+  const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "dead.mp4"), "-vf", "crop=2:2:300:180", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+  assert.ok(pixels.at(-3) > 200 && pixels.at(-2) < 60, `last pixel: ${pixels.subarray(-3)}`)
+  await assert.rejects(leave(`${origin}/broken`), /reported an error: broken start/)
   server.closeAllConnections()
   await new Promise((done) => server.close(done))
   await assert.rejects(leave(origin), /ERR_CONNECTION_REFUSED|context|navigat/)

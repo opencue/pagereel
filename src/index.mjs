@@ -43,12 +43,14 @@ async function recordScene(browser, base, name, scene, options) {
       // A redirect adds its next request before its own answer gets here.
       for (let request; (request = visits.shift()); ) {
         let timer
-        const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${request.url()} did not answer`)), 15000) })
-        const response = await Promise.race([request.response(), late]).finally(() => clearTimeout(timer))
+        const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${request.url()} did not load`)), 30000) })
+        const answer = request.response().then(async (response) => (await response?.finished(), response))
+        const response = await Promise.race([answer, late]).finally(() => clearTimeout(timer))
         const failure = request.failure()?.errorText ?? "no answer"
         // Aborted: another page took over, or it was a download.
         if (!response && !failure.includes("ERR_ABORTED")) throw new Error(`${request.url()}: ${failure}`)
         if (response?.status() >= 400) throw new Error(`${request.url()} answered ${response.status()}`)
+        await page.waitForLoadState("load")
       }
     }
     await page.goto(address, { waitUntil: "load" })
@@ -70,14 +72,19 @@ async function recordScene(browser, base, name, scene, options) {
         }
       }
     }
-    const tick = async () => {
-      const shown = await evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), ms)
+    const tick = async (by) => {
+      const shown = await evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), by)
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
     const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
-      await tick()
+      await tick(ms)
+      // The reel stands still while another page loads, however long the network takes.
+      while (visits.length) {
+        await arrive()
+        await tick(0)
+      }
       if (!video) return
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
       await video.write(Buffer.from(data, "base64"))

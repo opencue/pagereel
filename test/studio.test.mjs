@@ -75,6 +75,13 @@ test("every frame is as sharp as `scale` says, and a zoom finds its place on a s
   }
 })
 
+test("a viewport that the scene sets itself is kept", async () => {
+  const phone = { prepare: ({ page }) => page.setViewportSize({ width: 200, height: 300 }), length: 80 }
+  await record({ ...settings(), outputWidth: 400, scenes: { phone } })
+  assert.equal(size("phone.mp4"), "400,600,2")
+  await assert.rejects(record({ ...settings(), scenes: { phone: { ...phone, run: ({ zoom }) => zoom([50, 50]) } } }), /instead of page.setViewportSize/)
+})
+
 test("a frame goes around the picture, also while zoomed in", async () => {
   const [result] = await record({ ...settings(), scenes: { framed: { frame: { padding: 40, background: "#0f0", shadow: false, bar: "a <b> title" }, run: ({ zoom }) => zoom("#red", { level: 5, duration: 200 }) } } })
   const [width, height, frames] = size("framed.mp4").split(",").map(Number)
@@ -127,6 +134,6 @@ test("several at once come back in order, and a failure stops the rest", async (
   const after = []
   await assert.rejects(record({ ...settings(), scenes: bad }, { onScene: ({ name }) => after.push(name) }), /bad: .*404/)
   assert.deepEqual(after, [])
-  await assert.rejects(record({ ...settings(), scenes: { demo: {}, "./Demo": {} } }), /same file/)
+  for (const other of ["./Demo", "/demo"]) await assert.rejects(record({ ...settings(), scenes: { demo: {}, [other]: {} } }), /same file/)
   await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
 })

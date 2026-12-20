@@ -115,19 +115,25 @@ async function recordScene(browser, base, name, scene, options) {
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
     // The page notices nothing of this: no resize, and clicks still land. A screenshot's `clip` would
-    // zoom too, but its size in pixels changes with the zoom. Offset and scale count in device pixels.
+    // zoom too, but its size in pixels changes with the zoom.
     // Needed without a zoom as well: a screenshot has one pixel per CSS pixel otherwise, whatever the scale.
     let seen
     let scrolled = [0, 0]
     const look = async (view) => {
-      // The viewport is placed on the whole document, the camera on what is scrolled into view.
-      const [x, y, zoom] = view.zoom > 1 ? [view.x + scrolled[0], view.y + scrolled[1], view.zoom] : [0, 0, 1]
-      const now = [x, y, zoom].join()
+      const { scale } = set
+      const { width, height } = page.viewportSize() // a scene may have changed it
+      const zoomed = view.zoom > 1
+      if (width !== set.width || height !== set.height) {
+        if (zoomed || set.frame) throw new Error("To zoom or use a frame, give the scene its `width` and `height` instead of page.setViewportSize")
+      }
+      // The camera looks at what is scrolled into view, the viewport lies on the whole document.
+      // Measured: its scale and the camera's offset count in device pixels, the scroll offset does not.
+      const viewport = zoomed ? { viewport: { x: view.x * scale + scrolled[0], y: view.y * scale + scrolled[1], width, height, scale: view.zoom / scale } } : {}
+      const metrics = { width, height, deviceScaleFactor: scale, mobile: false, ...viewport }
+      const now = JSON.stringify(metrics)
       if (now === seen) return
       seen = now
-      const { width, height, scale } = set
-      const viewport = zoom > 1 ? { viewport: { x: x * scale, y: y * scale, width, height, scale: zoom / scale } } : {}
-      await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false, ...viewport })
+      await cdp.send("Emulation.setDeviceMetricsOverride", metrics)
     }
     const draw = async () => {
       const time = frames * ms
@@ -208,8 +214,8 @@ export async function record(config, { only = [], onScene, ...options } = {}) {
   if (!(Number.isInteger(jobs) && jobs > 0)) throw new Error("`jobs` takes a whole number from 1")
   // Two scenes must not write the same file, also where upper and lower case are one.
   const files = new Map()
-  for (const name of Object.keys(scenes)) {
-    const file = resolve(set.out, name).toLowerCase()
+  for (const [name, { out = set.out }] of Object.entries(scenes)) {
+    const file = resolve(join(out, name)).toLowerCase()
     if (files.has(file)) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
     files.set(file, name)
   }

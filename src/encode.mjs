@@ -3,11 +3,14 @@ import { once } from "node:events"
 import { access, rename, rm } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 
+let count = 0
+
 /** Frames go straight into ffmpeg. The files take their names once all went well: a failed run keeps the old ones. */
 export function encoder({ file, fps, width, formats, quality, sheet, frame }) {
   const parts = new Map()
+  const own = `${process.pid}-${count++}`
   const part = (path) => {
-    const temporary = join(dirname(path), `.${process.pid}.${basename(path)}`)
+    const temporary = join(dirname(path), `.${own}.${basename(path)}`)
     parts.set(temporary, path)
     return temporary
   }

@@ -105,7 +105,8 @@ test("a sheet that is full does not end a longer recording", async (t) => {
     t.after(() => video.abort())
     for (let i = 0; i < 1200; i++) await video.write(i % 2 ? red : green)
     await video.finish()
-    const name = join(folder, `.${process.pid}.long-${framed}.mp4`)
+    await video.publish()
+    const name = `${file}.mp4`
     assert.equal(Number.parseInt(execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=nb_read_frames", "-of", "csv=p=0", name])), 1200)
   }
 })

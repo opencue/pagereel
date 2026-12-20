@@ -72,18 +72,22 @@ async function recordScene(browser, base, name, scene, options) {
         }
       }
     }
-    const tick = async (by) => {
-      const shown = await evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), by)
+    const tick = async (fresh) => {
+      const shown = await evaluate(async ([by, fresh]) => {
+        if (!fresh || !window.__reel.steps) await window.__reel.step(by)
+        return Boolean(window.__reelCursor)
+      }, [ms, fresh])
       if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
     }
     const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
-      await tick(ms)
-      // The reel stands still while another page loads, however long the network takes.
+      await tick(false)
+      // The reel stands still while another page loads, however long the network takes,
+      // and the new one starts with a single step.
       while (visits.length) {
         await arrive()
-        await tick(0)
+        await tick(true)
       }
       if (!video) return
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })

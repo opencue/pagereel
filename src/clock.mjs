@@ -88,6 +88,7 @@ export function installClock() {
   }
   // In the browser's own order: each timer at its time with what it started, then the frame callbacks.
   const step = async (ms) => {
+    window.__reel.steps++
     const end = now + ms
     for (let guard = 0; guard < 2000; guard++) {
       let next
@@ -112,5 +113,5 @@ export function installClock() {
     holdAnimations()
     await new Promise((done) => realTimeout(() => realFrame(() => done()), 0))
   }
-  window.__reel = { now: () => now, step }
+  window.__reel = { now: () => now, step, steps: 0 }
 }

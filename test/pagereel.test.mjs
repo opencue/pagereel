@@ -215,6 +215,11 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   await leave(`${origin}/red`)
   const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "dead.mp4"), "-vf", "crop=2:2:300:180", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
   assert.ok(pixels.at(-3) > 200 && pixels.at(-2) < 60, `last pixel: ${pixels.subarray(-3)}`)
+  for (const href of ["./", `${origin}/red`]) {
+    let steps
+    await record({ ...settings(), formats: ["mp4"], scenes: { dead: { path: "dead.html", prepare: ({ page }) => page.evaluate((to) => { document.querySelector("a").href = to }, href), run: async ({ page, click }) => { await click("a"); steps = await page.evaluate(() => window.__reel.steps) } } } })
+    assert.equal(steps, 1, href)
+  }
   await assert.rejects(leave(`${origin}/broken`), /reported an error: broken start/)
   server.closeAllConnections()
   await new Promise((done) => server.close(done))

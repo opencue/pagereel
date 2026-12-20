@@ -153,3 +153,18 @@ test("a zoom away from a resting pointer stays, and comes back gently once it mo
   }
   assert.ok(x < 121 && x + 240 > 121)
 })
+
+test("a pointer that appears after the zoom is followed, one put down before it is not", () => {
+  for (const [before, after] of [[undefined, [100, 100]], [[500, 300], [100, 100]], [[100, 100], [100, 100]]]) {
+    const camera = createCamera({ width: 960, height: 540, ms: 20 })
+    camera.follow(true)
+    camera.step(undefined)
+    camera.to({ x: 840, y: 270, zoom: 4 }, 200, before)
+    for (let i = 0; i < 12; i++) camera.step(before)
+    assert.equal(camera.view().x, 720)
+    for (let i = 0; i < 100; i++) camera.step(after)
+    const { x, width } = camera.view()
+    if (String(before) === String(after)) assert.equal(x, 720)
+    else assert.ok(x < 100 && x + width > 100, `${before}: ${x}`)
+  }
+})

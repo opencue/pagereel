@@ -2,7 +2,7 @@
 
 Smooth README demos of real web pages. You script the pointer; pagereel draws every frame.
 
-<img src="https://raw.githubusercontent.com/opencue/pagereel/main/docs/deploy.webp" width="100%" alt="The pointer types a project name, presses Deploy, and a progress bar fills">
+<img src="https://raw.githubusercontent.com/opencue/pagereel/main/docs/shop.webp" width="100%" alt="The camera follows the pointer into a shop: it adds a lamp to the cart, then finds a notebook with Ctrl+K">
 
 Screen recorders drop frames when the machine is busy. pagereel stops the page's clock instead: timers,
 `requestAnimationFrame`, CSS animations, `Date` and `performance.now()` move one frame at a time, however long a

@@ -100,7 +100,7 @@ export function createStage({ page, evaluate, step, ms, cursor, camera, overlay,
         const name = typeof target === "string" ? target : JSON.stringify(target)
         throw new Error(`Cannot zoom to ${name}: it is outside the visible part of the page. Bring it into view with scroll() first`)
       }
-      camera.to({ x, y, zoom: level }, duration)
+      camera.to({ x, y, zoom: level }, duration, placed ? at : undefined)
       await stage.wait(duration)
     },
     zoomOut: async (duration = 900) => {

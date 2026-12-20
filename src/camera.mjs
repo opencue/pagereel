@@ -20,12 +20,12 @@ export function createCamera({ width, height, ms }) {
   let move
   let following = false
   let last // where the pointer was
-  let chosen = false // a zoom shows what it was asked to, until the pointer moves
+  let resting = null // where the pointer was when a zoom was asked for: that holds until it moves
 
-  function to({ x, y, zoom = 2 }, duration = 900) {
+  function to({ x, y, zoom = 2 }, duration = 900, pointer = last) {
     finite({ x, y, zoom, duration })
     zoom = clamp(zoom, 1, 6)
-    chosen = true
+    resting = String(pointer)
     const end = crop(x - width / zoom / 2, y - height / zoom / 2, zoom)
     if (duration <= 0) {
       current = previous = end
@@ -67,14 +67,14 @@ export function createCamera({ width, height, ms }) {
   function step(at) {
     const [x, y] = at ?? []
     if (at) finite({ x, y })
-    if (at && last && (x !== last[0] || y !== last[1])) chosen = false
+    if (String(at) !== resting) resting = null
     const [lastX, lastY] = last ?? []
     last = at && [x, y]
     previous = current
     if (move) {
       current = move()
       if (!move) previous = current
-    } else if (at && following && !chosen && current.zoom > 1) {
+    } else if (at && following && resting === null && current.zoom > 1) {
       const drift = (at, size, point, limit, before) => {
         const target = clamp(at, point - size * 0.7, point - size * 0.3)
         const eased = at + (clamp(target, 0, limit - size) - at) * (1 - Math.exp(-ms / 140))

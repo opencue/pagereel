@@ -158,6 +158,7 @@ test("lengths are exact, and a scene may end with an input", async () => {
 test("a page that is missing, or never ready, stops the recording", async () => {
   const run = (scene) => record({ ...settings(), scenes: { h: scene } })
   await assert.rejects(run({ path: "nope.html", length: 100 }), /nope\.html answered 404/)
+  await assert.rejects(record({ ...settings(), ignoreErrors: true, scenes: { h: { path: "nope.html", length: 100 } } }), /nope\.html answered 404/)
   await assert.rejects(run({ ready: "new Promise(() => {})", length: 100 }), /not with a promise/)
 })
 
@@ -199,7 +200,7 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   const [result] = await record({ ...settings(), formats: ["mp4"], scenes: { i: { path: "link.html", run } } })
   assert.deepEqual(there, ["/", true])
   await writeFile(join(folder, "site", "dead.html"), '<a href="gone.html" style="position:absolute;left:20px;top:20px">Next</a>')
-  const dead = { path: "dead.html", run: async ({ click, wait }) => { await click("a"); await wait(400) } }
+  const dead = { path: "dead.html", run: ({ click }) => click("a") }
   await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { dead } }), /gone\.html answered 404/)
   assert.deepEqual(result.errors, [])
 })

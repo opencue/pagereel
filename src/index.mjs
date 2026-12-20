@@ -35,12 +35,20 @@ async function recordScene(browser, base, name, scene, options) {
     await page.addInitScript(installClock)
     const address = new URL(scene.path ?? "", base).href
     // Also for the pages a scene goes on to.
-    page.on("response", (response) => {
-      const request = response.request()
-      if (response.status() >= 400 && request.isNavigationRequest() && request.frame() === page.mainFrame()) errors.push(`${response.url()} answered ${response.status()}`)
+    const visits = []
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) visits.push(request)
     })
+    const arrive = async () => {
+      for (const request of visits.splice(0)) {
+        let timer
+        const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${request.url()} did not answer`)), 15000) })
+        const response = await Promise.race([request.response(), late]).finally(() => clearTimeout(timer))
+        if (response?.status() >= 400) throw new Error(`${request.url()} answered ${response.status()}`)
+      }
+    }
     await page.goto(address, { waitUntil: "load" })
-    if (errors.length && !set.ignoreErrors) throw new Error(errors.join("; "))
+    await arrive()
     await page.evaluate(() => document.fonts.ready.then(() => {}))
 
     const cdp = await context.newCDPSession(page)
@@ -101,6 +109,7 @@ async function recordScene(browser, base, name, scene, options) {
       while (frames < total) await step()
     }
     if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
+    await arrive()
     await video.finish()
     await context.close() // after this the page can report nothing more
     if (errors.length && !set.ignoreErrors) throw new Error(`the page reported an error: ${errors.join("; ")}`)

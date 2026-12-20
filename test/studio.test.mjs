@@ -16,7 +16,7 @@ before(async () => {
 after(() => rm(folder, { recursive: true, force: true }))
 
 const settings = () => ({ serve: join(folder, "site"), out: join(folder, "out"), width: 320, height: 200, scale: 2, fps: 25, formats: ["mp4"], cursor: false })
-const size = (name) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0", join(folder, "out", name)]).toString().trim()
+const size = (name) => execFileSync("ffprobe", ["-v", "error", "-count_frames", "-show_entries", "stream=width,height,nb_read_frames", "-of", "csv=p=0", join(folder, "out", name)]).toString().trim().replace(/,$/, "") // some versions end with a comma
 const pixel = (name, x, y) => [...execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", name), "-vf", `crop=2:2:${x}:${y}`, "-pix_fmt", "rgb24", "-f", "rawvideo", "-"]).subarray(-3)]
 const red = ([r, g, b]) => r > 180 && g < 90 && b < 90
 

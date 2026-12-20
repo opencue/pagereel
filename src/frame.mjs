@@ -24,7 +24,7 @@ export async function drawFrame(browser, options) {
   const layout = frameLayout(options)
   const { x, y, width, height } = layout
   const { folder, scale, frame = {} } = options
-  const { background = "linear-gradient(135deg, #363943, #15161b)", radius = 12, shadow = true, theme = "dark", bar } = frame
+  const { background = "radial-gradient(110% 130% at 50% 0, #34343b, #09090b)", radius = 12, shadow = true, theme = "dark", bar } = frame
   const back = join(folder, "back.png")
   const mask = join(folder, "mask.png")
   const w = Math.round(options.width * scale)
@@ -37,8 +37,8 @@ export async function drawFrame(browser, options) {
     const page = await context.newPage()
     await page.setContent(`<!doctype html><style>
       main { position:absolute; left:${x}px; top:${x}px; width:${w}px; height:${h + top}px;
-        overflow:hidden; border-radius:${r}px; background:${light ? "#eff0f3" : "#28292e"};
-        box-shadow:${shadow ? `0 ${12 * scale}px ${32 * scale}px #0006` : "none"} }
+        overflow:hidden; border-radius:${r}px; background:${light ? "#eff0f3" : "#18181b"};
+        box-shadow:0 0 0 ${scale}px ${light ? "#0000001a" : "#ffffff24"}${shadow ? `, 0 ${14 * scale}px ${38 * scale}px #0008` : ""} }
       header { position:relative; font:500 ${13 * scale}px/${top}px system-ui;
         text-align:center; color:${light ? "#393a40" : "#ededf1"} }
       div { margin:0 ${76 * scale}px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis }

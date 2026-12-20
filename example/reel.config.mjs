@@ -21,13 +21,16 @@ export default {
       frame: { bar: "northwind.shop", padding: 56 },
       keys: true,
       run: async ({ caption, zoom, zoomOut, click, move, press, type, wait }) => {
+        await wait(500)
         await caption("Add to the cart")
+        await wait(500)
         await zoom(".card button", { level: 1.9 })
         await click(".card button")
         await wait(700)
         await caption(null)
         await zoomOut()
         await caption("Search from the keyboard")
+        await wait(400)
         await press("Control+K")
         await wait(500)
         await zoom("#palette", { level: 1.6 })

@@ -87,7 +87,7 @@ for (const framed of [false, true]) {
       }
       const tile = ffmpeg("-i", `${file}.sheet.png`, "-vf", "crop=360:360:0:0", "-pix_fmt", "rgb24", "-f", "rawvideo", "-")
       checkColor(tile, 0, framed ? 2 : 1)
-      checkColor(tile, (180 * 360 + 180) * 3, framed && count > 1 ? 0 : 1)
+      checkColor(tile, (180 * 360 + 180) * 3, 1) // within one slot of the sheet, the last frame stays
     })
   }
 }

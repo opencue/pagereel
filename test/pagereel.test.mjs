@@ -198,5 +198,8 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   }
   const [result] = await record({ ...settings(), formats: ["mp4"], scenes: { i: { path: "link.html", run } } })
   assert.deepEqual(there, ["/", true])
+  await writeFile(join(folder, "site", "dead.html"), '<a href="gone.html" style="position:absolute;left:20px;top:20px">Next</a>')
+  const dead = { path: "dead.html", run: async ({ click, wait }) => { await click("a"); await wait(400) } }
+  await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { dead } }), /gone\.html answered 404/)
   assert.deepEqual(result.errors, [])
 })

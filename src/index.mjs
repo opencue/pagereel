@@ -34,8 +34,13 @@ async function recordScene(browser, base, name, scene, options) {
     page.on("pageerror", (error) => errors.push(error.message))
     await page.addInitScript(installClock)
     const address = new URL(scene.path ?? "", base).href
-    const response = await page.goto(address, { waitUntil: "load" })
-    if (response && !response.ok()) throw new Error(`${address} answered ${response.status()}`)
+    // Also for the pages a scene goes on to.
+    page.on("response", (response) => {
+      const request = response.request()
+      if (response.status() >= 400 && request.isNavigationRequest() && request.frame() === page.mainFrame()) errors.push(`${response.url()} answered ${response.status()}`)
+    })
+    await page.goto(address, { waitUntil: "load" })
+    if (errors.length && !set.ignoreErrors) throw new Error(errors.join("; "))
     await page.evaluate(() => document.fonts.ready.then(() => {}))
 
     const cdp = await context.newCDPSession(page)
@@ -96,8 +101,10 @@ async function recordScene(browser, base, name, scene, options) {
       while (frames < total) await step()
     }
     if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
-    if (errors.length && !set.ignoreErrors) throw new Error(`the page reported an error: ${errors.join("; ")}`)
     await video.finish()
+    await context.close() // after this the page can report nothing more
+    if (errors.length && !set.ignoreErrors) throw new Error(`the page reported an error: ${errors.join("; ")}`)
+    await video.publish()
     return { name, frames, seconds: (frames * ms) / 1000, errors, files: set.formats.map((format) => `${file}.${format}`) }
   } catch (error) {
     await video?.abort()

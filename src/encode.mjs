@@ -16,7 +16,7 @@ export function encoder({ file, fps, width, formats, quality, sheet }) {
     const codec = {
       webp: ["-map", "0:v", "-vf", scale, "-c:v", "libwebp_anim", "-quality", `${quality}`, "-compression_level", "4", "-loop", "0"],
       // GIF counts in hundredths of a second: 25 fps is the fastest even rate every viewer keeps.
-      gif: ["-filter_complex", `[0:v]fps=25:round=down:eof_action=pass,${scale},split[a][b];[a]palettegen=max_colors=160:stats_mode=diff[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle[gif]`, "-map", "[gif]", "-loop", "0"],
+      gif: ["-filter_complex", `[0:v]fps=25:round=down:eof_action=pass,${scale},split[a][b];[a]palettegen=max_colors=160:stats_mode=full[p];[b][p]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle[gif]`, "-map", "[gif]", "-loop", "0"],
       mp4: ["-map", "0:v", "-vf", scale, "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "16", "-preset", "slow", "-movflags", "+faststart"],
     }[format]
     if (!codec) throw new Error(`Unknown format "${format}": use webp, gif or mp4`)
@@ -40,7 +40,10 @@ export function encoder({ file, fps, width, formats, quality, sheet }) {
     finish: async () => {
       ffmpeg.stdin.end()
       await ended
-      for (const temporary of parts.keys()) await access(temporary) // all of them, or none
+      for (const temporary of parts.keys()) await access(temporary)
+    },
+    /** Gives the files their names, all of them or none. */
+    publish: async () => {
       for (const [temporary, path] of parts) await rename(temporary, path)
     },
     abort: async () => {

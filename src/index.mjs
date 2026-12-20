@@ -1,0 +1,167 @@
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import { chromium } from "playwright-core"
+import { installClock } from "./clock.mjs"
+import { installCursor } from "./cursor.mjs"
+import { encoder } from "./encode.mjs"
+import { serve } from "./serve.mjs"
+import { createStage } from "./stage.mjs"
+
+const DEFAULTS = { width: 960, height: 540, scale: 2, fps: 50, quality: 80, formats: ["webp"], cursor: {}, args: [] }
+
+/** Gives a config its types in an editor. */
+export const defineReel = (config) => config
+
+async function launch({ browser, args }) {
+  const options = { headless: true, args: ["--hide-scrollbars", "--force-color-profile=srgb", "--enable-unsafe-swiftshader", ...args] }
+  if (browser) return chromium.launch({ ...options, executablePath: browser })
+  try {
+    return await chromium.launch({ ...options, channel: "chrome" })
+  } catch {
+    return chromium.launch(options) // the one `npx playwright install chromium` puts there
+  }
+}
+
+async function recordScene(browser, base, name, scene, options) {
+  const set = { ...DEFAULTS, ...options, ...scene }
+  const ms = 1000 / set.fps
+  const context = await browser.newContext({ viewport: { width: set.width, height: set.height }, deviceScaleFactor: set.scale, colorScheme: set.colorScheme ?? "light" })
+  let video
+  try {
+    const page = await context.newPage()
+    page.setDefaultTimeout(30000)
+    const errors = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    await page.addInitScript(installClock)
+    const address = new URL(scene.path ?? "", base).href
+    // Also for the pages a scene goes on to.
+    const visits = []
+    page.on("request", (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) visits.push(request)
+    })
+    const arrive = async () => {
+      // A redirect adds its next request before its own answer gets here.
+      for (let request; (request = visits.shift()); ) {
+        let timer
+        const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${request.url()} did not load`)), 30000) })
+        const answer = request.response().then(async (response) => (await response?.finished(), response))
+        const response = await Promise.race([answer, late]).finally(() => clearTimeout(timer))
+        const failure = request.failure()?.errorText ?? "no answer"
+        // Aborted: another page took over, or it was a download.
+        if (!response && !failure.includes("ERR_ABORTED")) throw new Error(`${request.url()}: ${failure}`)
+        if (response?.status() >= 400) throw new Error(`${request.url()} answered ${response.status()}`)
+        await page.waitForLoadState("load")
+      }
+    }
+    await page.goto(address, { waitUntil: "load" })
+    await arrive()
+    await page.evaluate(() => document.fonts.ready.then(() => {}))
+
+    const cdp = await context.newCDPSession(page)
+    let frames = 0
+    let stage
+    const pointer = { attributes: {}, size: 20, ...set.cursor }
+    const evaluate = async (script, value) => {
+      for (let tries = 0; ; tries++) {
+        try {
+          return await page.evaluate(script, value)
+        } catch (error) {
+          // A link or a form went to another page meanwhile: go on there.
+          if (tries === 3 || !/context was destroyed|navigat/i.test(error.message)) throw error
+          await page.waitForLoadState("load")
+        }
+      }
+    }
+    const tick = async (fresh) => {
+      const shown = await evaluate(async ([by, fresh]) => {
+        // A page that is still loading starts once it has: `fresh` comes after that.
+        const begun = window.__reel.steps > 0
+        if (fresh ? !begun : begun || document.readyState === "complete") await window.__reel.step(by)
+        return Boolean(window.__reelCursor)
+      }, [ms, fresh])
+      if (set.cursor && stage && !shown) await evaluate(installCursor, { ...pointer, ...stage.state() })
+    }
+    const draw = async () => {
+      const time = frames * ms
+      if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
+      await tick(false)
+      // The reel stands still while another page loads, however long the network takes,
+      // and the new one starts with a single step.
+      while (visits.length) {
+        await arrive()
+        await tick(true)
+      }
+      if (!video) return
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
+      await video.write(Buffer.from(data, "base64"))
+      frames++
+    }
+    // One at a time, also when a scene moves and types at once.
+    let last = Promise.resolve()
+    const step = () => (last = last.then(draw))
+    if (scene.ready) {
+      const limit = Date.now() + 30000
+      const check = `(() => { const ready = ${typeof scene.ready === "function" ? `(${scene.ready})()` : `(${scene.ready})`}; return typeof ready?.then === "function" ? "promise" : Boolean(ready) })()`
+      for (let ready; (ready = await page.evaluate(check)) !== true; ) {
+        // It could only settle while the clock moves, and the clock waits for it.
+        if (ready === "promise") throw new Error(`"ready" must answer at once, not with a promise`)
+        if (Date.now() > limit) throw new Error(`"ready" did not become true in 30 s`)
+        await step()
+      }
+    }
+    if (set.cursor) await page.evaluate(installCursor, pointer)
+    stage = createStage({ page, evaluate, step, ms, cursor: Boolean(set.cursor) })
+    if (scene.start) await stage.place(scene.start)
+    if (scene.prepare) await scene.prepare(stage)
+    await stage.wait(400)
+
+    const file = join(set.out, name)
+    video = encoder({ file, fps: set.fps, width: set.outputWidth ?? set.width * set.scale, formats: set.formats, quality: set.quality, sheet: set.sheet })
+    await scene.run?.(stage)
+    // Back where it began, so the loop has no jump.
+    if (scene.start && scene.loop !== false) await stage.move(scene.start)
+    if (scene.length) {
+      const total = Math.round(scene.length / ms)
+      if (frames > total) console.warn(`${name}: the scene takes ${Math.round(frames * ms)} ms, longer than its length of ${scene.length} ms`)
+      while (frames < total) await step()
+    }
+    if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
+    await arrive()
+    await video.finish()
+    await context.close() // after this the page can report nothing more
+    if (errors.length && !set.ignoreErrors) throw new Error(`the page reported an error: ${errors.join("; ")}`)
+    await video.publish()
+    return { name, frames, seconds: (frames * ms) / 1000, errors, files: set.formats.map((format) => `${file}.${format}`) }
+  } catch (error) {
+    await video?.abort()
+    throw new Error(`${name}: ${error.message}`, { cause: error })
+  } finally {
+    await context.close()
+  }
+}
+
+/** Records the scenes of a config, one after the other. */
+export async function record(config, { only = [], onScene, ...options } = {}) {
+  const { scenes, serve: folder, url, ...settings } = config
+  const set = { out: "reel", ...settings, ...options }
+  const unknown = only.filter((name) => !Object.hasOwn(scenes, name))
+  if (unknown.length) throw new Error(`No such scene: ${unknown.join(", ")}`)
+  if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
+  await mkdir(set.out, { recursive: true })
+  const server = folder ? await serve(folder) : null
+  let browser
+  try {
+    browser = await launch({ browser: set.browser, args: set.args ?? DEFAULTS.args })
+    const results = []
+    for (const [name, scene] of Object.entries(scenes)) {
+      if (only.length && !only.includes(name)) continue
+      const result = await recordScene(browser, server?.url ?? url, name, scene, set)
+      onScene?.(result)
+      results.push(result)
+    }
+    return results
+  } finally {
+    await browser?.close()
+    server?.close()
+  }
+}

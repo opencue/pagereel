@@ -1,0 +1,29 @@
+name: pagereel
+description: Record README demos of a web page on the runner
+inputs:
+  scenes:
+    description: Scene names, separated by spaces (all when empty)
+    default: ""
+  config:
+    description: The config file
+    default: reel.config.mjs
+  out:
+    description: Where the files go
+    default: reel
+  args:
+    description: More command line options, such as --sheet
+    default: ""
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      run: |
+        command -v ffmpeg >/dev/null || { sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg; }
+        cd "$GITHUB_ACTION_PATH" && npm ci --omit=dev --no-audit --no-fund
+    - shell: bash
+      env:
+        SCENES: ${{ inputs.scenes }}
+        CONFIG: ${{ inputs.config }}
+        OUT: ${{ inputs.out }}
+        ARGS: ${{ inputs.args }}
+      run: node "$GITHUB_ACTION_PATH/bin/pagereel.mjs" $SCENES --config "$CONFIG" --out "$OUT" $ARGS

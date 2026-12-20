@@ -1,0 +1,108 @@
+import { mkdir } from "node:fs/promises"
+import { join } from "node:path"
+import { chromium } from "playwright-core"
+import { installClock } from "./clock.mjs"
+import { installCursor } from "./cursor.mjs"
+import { encoder } from "./encode.mjs"
+import { serve } from "./serve.mjs"
+import { createStage } from "./stage.mjs"
+
+const DEFAULTS = { width: 960, height: 540, scale: 2, fps: 50, quality: 80, formats: ["webp"], cursor: {}, args: [] }
+
+/** Gives a config its types in an editor. */
+export const defineReel = (config) => config
+
+async function launch({ browser, args }) {
+  const options = { headless: true, args: ["--hide-scrollbars", "--force-color-profile=srgb", "--enable-unsafe-swiftshader", ...args] }
+  if (browser) return chromium.launch({ ...options, executablePath: browser })
+  try {
+    return await chromium.launch({ ...options, channel: "chrome" })
+  } catch {
+    return chromium.launch(options) // the one `npx playwright install chromium` puts there
+  }
+}
+
+async function recordScene(browser, base, name, scene, options) {
+  const set = { ...DEFAULTS, ...options, ...scene }
+  const ms = 1000 / set.fps
+  const context = await browser.newContext({ viewport: { width: set.width, height: set.height }, deviceScaleFactor: set.scale, colorScheme: set.colorScheme ?? "light" })
+  let video
+  try {
+    const page = await context.newPage()
+    page.setDefaultTimeout(30000)
+    const errors = []
+    page.on("pageerror", (error) => errors.push(error.message))
+    await page.addInitScript(installClock)
+    await page.goto(new URL(scene.path ?? "", base).href, { waitUntil: "load" })
+    await page.evaluate(() => document.fonts.ready.then(() => {}))
+
+    const cdp = await context.newCDPSession(page)
+    let frames = 0
+    const step = async () => {
+      const time = frames * ms
+      if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
+      await page.evaluate((by) => window.__reel.step(by), ms)
+      if (!video) return
+      const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
+      await video.write(Buffer.from(data, "base64"))
+      frames++
+    }
+    if (scene.ready) {
+      const limit = Date.now() + 30000
+      while (!(await page.evaluate(scene.ready))) {
+        if (Date.now() > limit) throw new Error(`"ready" did not become true in 30 s`)
+        await step()
+      }
+    }
+    if (set.cursor) await page.evaluate(installCursor, { attributes: {}, size: 20, ...set.cursor })
+    const stage = createStage({ page, step, ms, cursor: Boolean(set.cursor) })
+    if (scene.start) await stage.place(scene.start)
+    if (scene.prepare) await scene.prepare(stage)
+    await stage.wait(400)
+
+    const file = join(set.out, name)
+    video = encoder({ file, fps: set.fps, width: set.outputWidth ?? set.width * set.scale, formats: set.formats, quality: set.quality, sheet: set.sheet })
+    await scene.run?.(stage)
+    // Back where it began, so the loop has no jump.
+    if (scene.start && scene.loop !== false) await stage.move(scene.start)
+    if (scene.length) {
+      const rest = scene.length - frames * ms
+      if (rest < -ms) console.warn(`${name}: the scene takes ${Math.round(frames * ms)} ms, longer than its length of ${scene.length} ms`)
+      else if (rest >= ms) await stage.wait(rest)
+    }
+    if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
+    await video.finish()
+    return { name, frames, seconds: (frames * ms) / 1000, errors, files: set.formats.map((format) => `${file}.${format}`) }
+  } catch (error) {
+    video?.abort()
+    throw new Error(`${name}: ${error.message}`, { cause: error })
+  } finally {
+    await context.close()
+  }
+}
+
+/** Records the scenes of a config, one after the other. */
+export async function record(config, { only = [], onScene, ...options } = {}) {
+  const { scenes, serve: folder, url, ...settings } = config
+  const set = { out: "reel", ...settings, ...options }
+  const unknown = only.filter((name) => !Object.hasOwn(scenes, name))
+  if (unknown.length) throw new Error(`No such scene: ${unknown.join(", ")}`)
+  if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
+  await mkdir(set.out, { recursive: true })
+  const server = folder ? await serve(folder) : null
+  let browser
+  try {
+    browser = await launch({ browser: set.browser, args: set.args ?? DEFAULTS.args })
+    const results = []
+    for (const [name, scene] of Object.entries(scenes)) {
+      if (only.length && !only.includes(name)) continue
+      const result = await recordScene(browser, server?.url ?? url, name, scene, set)
+      onScene?.(result)
+      results.push(result)
+    }
+    return results
+  } finally {
+    await browser?.close()
+    server?.close()
+  }
+}

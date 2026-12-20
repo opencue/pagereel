@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>pagereel example</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;height:100vh;display:grid;place-items:center;background:#000;color:#ededed;font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+  body::before{content:"";position:fixed;inset:0;background:linear-gradient(to right,#ffffff14 1px,transparent 1px) 0 0/60px 60px,linear-gradient(#ffffff14 1px,transparent 1px) 0 0/60px 60px;mask:radial-gradient(closest-side,#000,transparent)}
+  main{position:relative;width:440px;padding:22px;border:1px solid #333;border-radius:16px;background:#0a0a0a}
+  form{display:flex;gap:10px}
+  input{flex:1;min-width:0;height:44px;padding:0 14px;border:1px solid #333;border-radius:10px;background:#000;color:inherit;font:inherit;outline:0;transition:border-color .2s,box-shadow .2s}
+  input:focus{border-color:#888;box-shadow:0 0 0 4px #ffffff1a}
+  button{height:44px;padding:0 20px;border:0;border-radius:10px;background:#ededed;color:#000;font:inherit;font-weight:600;transition:transform .25s cubic-bezier(.3,1.6,.5,1),background .2s}
+  button:hover{background:#fff;transform:scale(1.04)}
+  button:active{transform:scale(.95)}
+  .bar{height:4px;margin-top:20px;border-radius:4px;background:#222;overflow:hidden}
+  .bar i{display:block;height:100%;width:0;background:linear-gradient(90deg,#0070f3,#7928ca,#ff0080)}
+  output{display:block;margin-top:12px;color:#888;font-variant-numeric:tabular-nums}
+</style>
+<main>
+  <form><input aria-label="Project" placeholder="Project name"><button>Deploy</button></form>
+  <div class="bar"><i></i></div>
+  <output>Ready</output>
+</main>
+<script>
+  const [field, bar, out] = ["input", ".bar i", "output"].map((s) => document.querySelector(s))
+  document.querySelector("form").addEventListener("submit", (event) => {
+    event.preventDefault()
+    const began = performance.now()
+    requestAnimationFrame(function draw(now) {
+      const p = Math.min(1, (now - began) / 1400)
+      bar.style.width = `${(1 - (1 - p) ** 3) * 100}%`
+      out.textContent = p < 1 ? `Deploying ${field.value}… ${((now - began) / 1000).toFixed(1)} s` : `${field.value} is live`
+      if (p < 1) requestAnimationFrame(draw)
+      else setTimeout(() => { bar.style.width = "0"; field.value = ""; out.textContent = "Ready" }, 1100)
+    })
+  })
+</script>
+</html>

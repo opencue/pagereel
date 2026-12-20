@@ -31,7 +31,8 @@ export function installOverlay({ theme = "dark", attributes = {}, state } = {}) 
       white-space:pre-wrap;overflow-wrap:anywhere;opacity:var(${progress});--slide:7px;
       transform:translateY(calc(var(--slide) * (1 - var(${progress}))))}
     p.top{grid-row:1;align-self:start;margin:0 0 10px;--slide:-7px}
-    p.out{opacity:calc(var(--from) * (1 - var(${progress})));transform:none}
+    /* Gone from 40% at once: WebP keeps traces of a change too small to store. */
+    p.out{opacity:calc(var(--from) * (1 - .6 * var(${progress})));transform:none}
     div{grid-area:3/1;display:flex;gap:5px;flex-wrap:wrap;justify-content:center}
     kbd{font:600 14px/20px Inter,system-ui,sans-serif;min-width:32px;padding:5px 9px;border-radius:8px}
   `

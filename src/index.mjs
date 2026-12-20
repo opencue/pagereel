@@ -1,6 +1,6 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises"
+import { access, mkdir, mkdtemp, realpath, rm, rmdir } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { chromium } from "playwright-core"
 import { createCamera } from "./camera.mjs"
 import { installClock } from "./clock.mjs"
@@ -210,6 +210,33 @@ async function recordScene(browser, base, name, scene, options) {
   }
 }
 
+/** Two scenes must not write the same file, also through a link or where `Demo` and `demo` are one. */
+async function apart(scenes, set) {
+  const folders = new Map()
+  const look = async (path) => {
+    await mkdir(path, { recursive: true })
+    const real = await realpath(path)
+    const probe = await mkdtemp(join(real, ".pagereel-Aa"))
+    const folds = await access(join(real, basename(probe).toLowerCase())).then(() => true, () => false)
+    await rmdir(probe)
+    return { real, folds }
+  }
+  const files = new Map()
+  for (const [name, scene] of scenes) {
+    const { out, formats, sheet } = { ...DEFAULTS, ...set, ...scene }
+    const path = resolve(join(out, name))
+    const folder = dirname(path)
+    if (!folders.has(folder)) folders.set(folder, await look(folder))
+    const { real, folds } = folders.get(folder)
+    for (const ending of sheet ? [...formats, "sheet.png"] : formats) {
+      const file = join(real, `${basename(path)}.${ending}`)
+      const key = folds ? file.toLowerCase() : file
+      if (files.has(key) && files.get(key) !== name) throw new Error(`The scenes "${files.get(key)}" and "${name}" would write the same file`)
+      files.set(key, name)
+    }
+  }
+}
+
 /** Records the scenes of a config, `jobs` at a time. */
 export async function record(config, { only = [], onScene, ...options } = {}) {
   const { scenes, serve: folder, url, ...settings } = config
@@ -219,19 +246,8 @@ export async function record(config, { only = [], onScene, ...options } = {}) {
   if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
   const jobs = set.jobs ?? 1
   if (!(Number.isInteger(jobs) && jobs > 0)) throw new Error("`jobs` takes a whole number from 1")
-  // Two scenes must not write the same file. Only Linux tells upper from lower case.
-  const files = new Map()
-  for (const [name, scene] of Object.entries(scenes)) {
-    if (only.length && !only.includes(name)) continue
-    const { out, formats, sheet } = { ...DEFAULTS, ...set, ...scene }
-    for (const ending of sheet ? [...formats, "sheet.png"] : formats) {
-      const path = resolve(`${join(out, name)}.${ending}`)
-      const file = process.platform === "linux" ? path : path.toLowerCase()
-      if (files.has(file) && files.get(file) !== name) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
-      files.set(file, name)
-    }
-  }
   await mkdir(set.out, { recursive: true })
+  await apart(Object.entries(scenes).filter(([name]) => !only.length || only.includes(name)), set)
   const server = folder ? await serve(folder) : null
   let browser
   try {

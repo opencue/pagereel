@@ -137,3 +137,19 @@ test("following never loses a fast pointer", () => {
     assert.ok(view.x >= 0 && view.x + view.width <= 960 && view.y >= 0 && view.y + view.height <= 540)
   }
 })
+
+test("a zoom away from a resting pointer stays, and comes back gently once it moves", () => {
+  const camera = createCamera({ width: 960, height: 540, ms: 20 })
+  camera.follow(true)
+  camera.step([120, 270])
+  camera.to({ x: 840, y: 270, zoom: 4 }, 200)
+  for (let i = 0; i < 60; i++) camera.step([120, 270])
+  assert.equal(camera.view().x, 720)
+  let { x } = camera.view()
+  for (let i = 0; i < 100; i++) {
+    camera.step([121, 270])
+    assert.ok(Math.abs(camera.view().x - x) < 120, `${x} to ${camera.view().x}`)
+    x = camera.view().x
+  }
+  assert.ok(x < 121 && x + 240 > 121)
+})

@@ -19,10 +19,13 @@ export function createCamera({ width, height, ms }) {
   let previous = current
   let move
   let following = false
+  let last // where the pointer was
+  let chosen = false // a zoom shows what it was asked to, until the pointer moves
 
   function to({ x, y, zoom = 2 }, duration = 900) {
     finite({ x, y, zoom, duration })
     zoom = clamp(zoom, 1, 6)
+    chosen = true
     const end = crop(x - width / zoom / 2, y - height / zoom / 2, zoom)
     if (duration <= 0) {
       current = previous = end
@@ -64,18 +67,22 @@ export function createCamera({ width, height, ms }) {
   function step(at) {
     const [x, y] = at ?? []
     if (at) finite({ x, y })
+    if (at && last && (x !== last[0] || y !== last[1])) chosen = false
+    const [lastX, lastY] = last ?? []
+    last = at && [x, y]
     previous = current
     if (move) {
       current = move()
       if (!move) previous = current
-    } else if (at && following && current.zoom > 1) {
-      const drift = (at, size, point, limit) => {
+    } else if (at && following && !chosen && current.zoom > 1) {
+      const drift = (at, size, point, limit, before) => {
         const target = clamp(at, point - size * 0.7, point - size * 0.3)
         const eased = at + (clamp(target, 0, limit - size) - at) * (1 - Math.exp(-ms / 140))
-        return clamp(eased, point - size * 0.92, point - size * 0.08) // never out of the picture
+        // Once in the picture it never leaves; from outside the camera comes gently.
+        return before >= at && before <= at + size ? clamp(eased, point - size * 0.92, point - size * 0.08) : eased
       }
-      current = crop(drift(current.x, current.width, x, width),
-        drift(current.y, current.height, y, height), current.zoom)
+      current = crop(drift(current.x, current.width, x, width, lastX),
+        drift(current.y, current.height, y, height, lastY), current.zoom)
     }
   }
 

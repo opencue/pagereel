@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtemp, mkdir, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { pathToFileURL } from "node:url"
@@ -175,6 +175,8 @@ test("several at once come back in order, and a failure stops the rest", async (
   assert.equal(only.frames, 1)
   const [webp, gif] = await record({ ...settings(), scenes: { demo: { length: 40 }, "./demo": { length: 40, formats: ["gif"] } } })
   assert.notEqual(webp.files[0], gif.files[0])
+  await symlink(join(folder, "out"), join(folder, "link"))
+  await assert.rejects(record({ ...settings(), scenes: { demo: {}, "../link/demo": {} } }), /same file/)
   for (const other of ["./demo", "/demo"]) await assert.rejects(record({ ...settings(), scenes: { demo: {}, [other]: {} } }), /same file/)
   await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
 })

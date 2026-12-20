@@ -40,10 +40,14 @@ async function recordScene(browser, base, name, scene, options) {
       if (request.isNavigationRequest() && request.frame() === page.mainFrame()) visits.push(request)
     })
     const arrive = async () => {
-      for (const request of visits.splice(0)) {
+      // A redirect adds its next request before its own answer gets here.
+      for (let request; (request = visits.shift()); ) {
         let timer
         const late = new Promise((_, fail) => { timer = setTimeout(() => fail(new Error(`${request.url()} did not answer`)), 15000) })
         const response = await Promise.race([request.response(), late]).finally(() => clearTimeout(timer))
+        const failure = request.failure()?.errorText ?? "no answer"
+        // Aborted: another page took over, or it was a download.
+        if (!response && !failure.includes("ERR_ABORTED")) throw new Error(`${request.url()}: ${failure}`)
         if (response?.status() >= 400) throw new Error(`${request.url()} answered ${response.status()}`)
       }
     }

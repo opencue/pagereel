@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { createServer } from "node:http"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
@@ -202,5 +203,13 @@ test("a scene may move and type at once, and follow a link", { timeout: 60000 },
   await writeFile(join(folder, "site", "dead.html"), '<a href="gone.html" style="position:absolute;left:20px;top:20px">Next</a>')
   const dead = { path: "dead.html", run: ({ click }) => click("a") }
   await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { dead } }), /gone\.html answered 404/)
+  const server = createServer((request, response) => setTimeout(() => response.writeHead(request.url === "/old" ? 302 : 404, { location: "/new" }).end(), 300))
+  await new Promise((done) => server.listen(0, "127.0.0.1", done))
+  const origin = `http://127.0.0.1:${server.address().port}`
+  const leave = (href) => record({ ...settings(), formats: ["mp4"], scenes: { dead: { path: "dead.html", prepare: ({ page }) => page.evaluate((to) => { document.querySelector("a").href = to }, href), run: ({ click }) => click("a") } } })
+  await assert.rejects(leave(`${origin}/old`), /\/new answered 404/)
+  server.closeAllConnections()
+  await new Promise((done) => server.close(done))
+  await assert.rejects(leave(origin), /ERR_CONNECTION_REFUSED|context|navigat/)
   assert.deepEqual(result.errors, [])
 })

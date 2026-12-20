@@ -22,7 +22,7 @@ export function encoder({ file, fps, width, formats, quality, sheet }) {
   ffmpeg.stdin.on("error", () => {}) // reported through the exit code
   const ended = new Promise((done, fail) => {
     ffmpeg.on("error", (error) => fail(error.code === "ENOENT" ? new Error("ffmpeg is not installed") : error))
-    ffmpeg.on("close", (code) => (code ? fail(new Error(`ffmpeg: ${complaint.trim() || `exit code ${code}`}`)) : done()))
+    ffmpeg.on("close", (code, signal) => (code === 0 ? done() : fail(new Error(`ffmpeg: ${complaint.trim() || (signal ? `stopped by ${signal}` : `exit code ${code}`)}`))))
   })
   ended.catch(() => {}) // also awaited below
   return {

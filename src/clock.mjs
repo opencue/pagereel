@@ -4,14 +4,15 @@
  * then all move by the same amount, however long the machine needs to draw the result.
  */
 export function installClock() {
-  if (window.__reel) return
+  // Frames inside the page keep their own time: nobody steps them.
+  if (window.__reel || window.top !== window) return
   const realFrame = window.requestAnimationFrame.bind(window)
   const realTimeout = window.setTimeout.bind(window)
   const RealDate = Date
   const epoch = RealDate.now()
   let now = 0
   let id = 0
-  let frames = new Map()
+  const frames = new Map()
   const timers = new Map()
 
   performance.now = () => now
@@ -45,19 +46,14 @@ export function installClock() {
       window.reportError(error)
     }
   }
-  const runTimers = (until) => {
-    for (let guard = 0; guard < 10000; guard++) {
-      let next
-      for (const [key, timer] of timers) if (timer.at <= until && (!next || timer.at < next[1].at)) next = [key, timer]
-      if (!next) break
-      const [key, timer] = next
-      now = Math.max(now, timer.at)
-      if (timer.every) timer.at += timer.every
-      else timers.delete(key)
-      run(timer.callback, timer.args)
-    }
-    now = until
-  }
+  // A turn of the real event loop: promises settle, and so do messages (React's scheduler).
+  const channel = new MessageChannel()
+  let settled
+  channel.port1.onmessage = () => settled()
+  const settle = () => new Promise((done) => {
+    settled = done
+    channel.port2.postMessage(0)
+  })
   /** Animations taken over from the browser, as opposed to those the page itself paused. */
   const held = new WeakSet()
   const endOf = (animation) => Number(animation.effect?.getComputedTiming().endTime ?? Infinity)
@@ -86,17 +82,35 @@ export function installClock() {
     }
   }
 
-  window.__reel = {
-    now: () => now,
-    step: (ms) =>
-      new Promise((done) => {
-        runTimers(now + ms)
-        moveAnimations(ms)
-        const batch = frames
-        frames = new Map()
-        for (const callback of batch.values()) run(callback, [now])
-        // Let promises and message channels (React's scheduler) finish, then one real frame.
-        realTimeout(() => realFrame(() => done()), 0)
-      }),
+  const advance = (to) => {
+    if (to > now) moveAnimations(to - now)
+    now = to
   }
+  // In the browser's own order: each timer at its time with what it started, then the frame callbacks.
+  const step = async (ms) => {
+    const end = now + ms
+    for (let guard = 0; guard < 2000; guard++) {
+      let next
+      for (const [key, timer] of timers) if (timer.at <= end && (!next || timer.at < next[1].at)) next = [key, timer]
+      if (!next) break
+      const [key, timer] = next
+      advance(Math.max(now, timer.at))
+      if (timer.every) timer.at += timer.every
+      else timers.delete(key)
+      run(timer.callback, timer.args)
+      await settle()
+      holdAnimations()
+    }
+    advance(end)
+    for (const key of [...frames.keys()]) {
+      const callback = frames.get(key) // an earlier one may have cancelled it
+      if (!callback) continue
+      frames.delete(key)
+      run(callback, [now])
+      await settle()
+    }
+    holdAnimations()
+    await new Promise((done) => realTimeout(() => realFrame(() => done()), 0))
+  }
+  window.__reel = { now: () => now, step }
 }

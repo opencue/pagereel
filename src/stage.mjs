@@ -26,6 +26,7 @@ export function createStage({ page, step, ms, cursor }) {
     }
   }
 
+  // (Every input is followed by a frame, so that a scene may end with one.)
   const stage = {
     page,
     place: async (target) => put(...(await point(target))),
@@ -48,11 +49,13 @@ export function createStage({ page, step, ms, cursor }) {
       held = true
       await page.mouse.down()
       if (cursor) await page.evaluate(() => window.__reelCursor?.down())
+      await step()
     },
     up: async () => {
       held = false
       await page.mouse.up()
       if (cursor) await page.evaluate(() => window.__reelCursor?.up())
+      await step()
     },
     click: async (target, duration) => {
       if (target) await stage.move(target, duration)
@@ -76,7 +79,10 @@ export function createStage({ page, step, ms, cursor }) {
         await stage.wait(delay)
       }
     },
-    press: (key) => page.keyboard.press(key),
+    press: async (key) => {
+      await page.keyboard.press(key)
+      await step()
+    },
     scroll: async (by, duration = 900) => {
       const from = await page.evaluate(() => window.scrollY)
       await over(duration, (p) => page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + by * ease(p)))

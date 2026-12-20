@@ -33,7 +33,9 @@ async function recordScene(browser, base, name, scene, options) {
     const errors = []
     page.on("pageerror", (error) => errors.push(error.message))
     await page.addInitScript(installClock)
-    await page.goto(new URL(scene.path ?? "", base).href, { waitUntil: "load" })
+    const address = new URL(scene.path ?? "", base).href
+    const response = await page.goto(address, { waitUntil: "load" })
+    if (response && !response.ok()) throw new Error(`${address} answered ${response.status()}`)
     await page.evaluate(() => document.fonts.ready.then(() => {}))
 
     const cdp = await context.newCDPSession(page)
@@ -49,7 +51,10 @@ async function recordScene(browser, base, name, scene, options) {
     }
     if (scene.ready) {
       const limit = Date.now() + 30000
-      while (!(await page.evaluate(scene.ready))) {
+      const check = `(() => { const ready = ${typeof scene.ready === "function" ? `(${scene.ready})()` : `(${scene.ready})`}; return typeof ready?.then === "function" ? "promise" : Boolean(ready) })()`
+      for (let ready; (ready = await page.evaluate(check)) !== true; ) {
+        // It could only settle while the clock moves, and the clock waits for it.
+        if (ready === "promise") throw new Error(`"ready" must answer at once, not with a promise`)
         if (Date.now() > limit) throw new Error(`"ready" did not become true in 30 s`)
         await step()
       }
@@ -66,9 +71,9 @@ async function recordScene(browser, base, name, scene, options) {
     // Back where it began, so the loop has no jump.
     if (scene.start && scene.loop !== false) await stage.move(scene.start)
     if (scene.length) {
-      const rest = scene.length - frames * ms
-      if (rest < -ms) console.warn(`${name}: the scene takes ${Math.round(frames * ms)} ms, longer than its length of ${scene.length} ms`)
-      else if (rest >= ms) await stage.wait(rest)
+      const total = Math.round(scene.length / ms)
+      if (frames > total) console.warn(`${name}: the scene takes ${Math.round(frames * ms)} ms, longer than its length of ${scene.length} ms`)
+      while (frames < total) await step()
     }
     if (!frames) throw new Error("the scene has no frames: give it a `run` or a `length`")
     await video.finish()

@@ -112,3 +112,51 @@ test("the server stays inside its folder", async () => {
     server.close()
   }
 })
+
+test("callbacks run in the browser's order", async () => {
+  let log
+  const scene = {
+    run: async ({ page, wait }) => {
+      await page.evaluate(() => {
+        window.order = []
+        const second = setTimeout(() => order.push("cancelled timer ran"), 10)
+        setTimeout(() => Promise.resolve().then(() => Promise.resolve()).then(() => { clearTimeout(second); order.push("promise") }), 5)
+        setTimeout(() => {
+          const box = document.createElement("b")
+          document.body.append(box)
+          window.late = box.animate([{ opacity: 0 }, { opacity: 1 }], 20)
+        }, 38)
+        let other = 0
+        requestAnimationFrame(() => { order.push("frame"); cancelAnimationFrame(other) })
+        other = requestAnimationFrame(() => order.push("cancelled frame ran"))
+      })
+      await wait(40)
+      log = await page.evaluate(() => ({ order, late: late.currentTime, state: late.playState }))
+    },
+  }
+  await record({ ...settings(), formats: ["mp4"], scenes: { d: scene } })
+  assert.deepEqual(log.order, ["promise", "frame"])
+  assert.equal(Math.round(log.late), 2)
+  assert.notEqual(log.state, "finished")
+})
+
+test("frames inside the page keep their own time", async () => {
+  await writeFile(join(folder, "site", "outer.html"), '<iframe src="./"></iframe>')
+  let now
+  await record({ ...settings(), formats: ["mp4"], scenes: { e: { path: "outer.html", length: 400, onFrame: async ({ page }) => { now = await page.frames()[1].evaluate(() => [typeof window.__reel, log.frames]) } } } })
+  assert.equal(now[0], "undefined")
+  assert.ok(now[1] > 0)
+})
+
+test("lengths are exact, and a scene may end with an input", async () => {
+  const scenes = { f: { length: 1000, run: ({ wait }) => wait(980) }, g: { run: ({ press }) => press("Tab") } }
+  const [f, g] = await record({ ...settings(), fps: 60, formats: ["mp4"], scenes })
+  assert.equal(f.frames, 60)
+  assert.equal(g.frames, 1)
+})
+
+test("a page that is missing, or never ready, stops the recording", async () => {
+  const run = (scene) => record({ ...settings(), scenes: { h: scene } })
+  await assert.rejects(run({ path: "nope.html", length: 100 }), /nope\.html answered 404/)
+  await assert.rejects(run({ ready: "new Promise(() => {})", length: 100 }), /not with a promise/)
+})

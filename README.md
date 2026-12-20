@@ -60,7 +60,7 @@ Use `wait` instead of Playwright's `waitFor…`: the page only moves while frame
 ### Scene options
 
 `path`, `start`, `run`, `length` (ms, fills up the end), `loop: false` (stay where the pointer ends),
-`ready` (an expression to wait for), `prepare` (steps before recording), `onFrame({ page, time, progress })`.
+`ready` (an expression or function to wait for, without promises), `prepare` (steps before recording), `onFrame({ page, time, progress })`.
 
 ### Settings, for all scenes or one
 

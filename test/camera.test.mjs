@@ -98,7 +98,7 @@ test("follow ignores small movements and drifts deterministically outside the de
     const initial = c.view()
     advance(c, 10, [510, 250])
     assert.deepEqual(c.view(), initial)
-    const path = advance(c, 400 / ms, [960, 540])
+    const path = advance(c, 400 / ms, [680, 375])
     assert.ok(path[0].x > initial.x && path[0].x < path.at(-1).x)
     assert.ok(path[0].y > initial.y && path[0].y < path.at(-1).y)
     c.follow(false)

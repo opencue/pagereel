@@ -52,6 +52,29 @@ test("zooming is the same at one device pixel, unseen by the page, and clicks la
   assert.ok(!red(pixel("one.mp4", 160, 130)))
 })
 
+test("every frame is as sharp as `scale` says, and a zoom finds its place on a scrolled page", async () => {
+  await writeFile(join(folder, "site", "tall.html"), `<body style="margin:0;height:1500px;background:repeating-linear-gradient(90deg,#000 0 .5px,#fff .5px 1px)"><div id="red" style="position:absolute;left:260px;top:700px;width:40px;height:20px;background:#f00">`)
+  for (const scale of [1, 2]) {
+    let first
+    const run = async ({ wait, scroll, zoom }) => {
+      await wait(80)
+      await scroll(600, 200)
+      await zoom("#red", { level: 4, duration: 200 })
+      await scroll(20, 80)
+    }
+    const name = `tall${scale}`
+    const [{ frames }] = await record({ ...settings(), scale, scenes: { [name]: { path: "tall.html", run } } })
+    assert.equal(size(`${name}.mp4`), `${320 * scale},${200 * scale},${frames}`)
+    // 4x shows 80x50 px. The square was in the middle, then the page moved up by 20: 80 px on the picture.
+    assert.ok(red(pixel(`${name}.mp4`, 160 * scale, 20 * scale)), `${pixel(`${name}.mp4`, 160 * scale, 20 * scale)}`)
+    assert.ok(!red(pixel(`${name}.mp4`, 160 * scale, 100 * scale)))
+    if (scale === 2) {
+      first = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", `${name}.mp4`), "-frames:v", "1", "-vf", "crop=8:2:100:100", "-pix_fmt", "gray", "-f", "rawvideo", "-"])
+      assert.ok(Math.max(...first) - Math.min(...first) > 120, `half-pixel stripes: ${[...first]}`)
+    }
+  }
+})
+
 test("a frame goes around the picture, also while zoomed in", async () => {
   const [result] = await record({ ...settings(), scenes: { framed: { frame: { padding: 40, background: "#0f0", shadow: false, bar: "a <b> title" }, run: ({ zoom }) => zoom("#red", { level: 5, duration: 200 }) } } })
   const [width, height, frames] = size("framed.mp4").split(",").map(Number)
@@ -104,5 +127,6 @@ test("several at once come back in order, and a failure stops the rest", async (
   const after = []
   await assert.rejects(record({ ...settings(), scenes: bad }, { onScene: ({ name }) => after.push(name) }), /bad: .*404/)
   assert.deepEqual(after, [])
+  await assert.rejects(record({ ...settings(), scenes: { demo: {}, "./Demo": {} } }), /same file/)
   await assert.rejects(record({ ...settings(), scenes, jobs: 0 }), /whole number/)
 })

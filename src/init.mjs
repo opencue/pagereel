@@ -46,7 +46,7 @@ jobs:
       - run: npm ci && npm run build
       - uses: opencue/pagereel@main
         with:
-          scenes: \${{ matrix.scene }}
+          scene: \${{ matrix.scene }}
           args: --sheet
       - uses: actions/upload-artifact@v4
         with:

@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { chromium } from "playwright-core"
 import { createCamera } from "./camera.mjs"
 import { installClock } from "./clock.mjs"
@@ -99,13 +99,14 @@ async function recordScene(browser, base, name, scene, options) {
       }
     }
     const tick = async (fresh) => {
-      const [shown, said] = await evaluate(async ([by, fresh, view]) => {
+      const [shown, said, scroll] = await evaluate(async ([by, fresh, view]) => {
         window.__reelOverlay?.view(view)
         // A page that is still loading starts once it has: `fresh` comes after that.
         const begun = window.__reel.steps > 0
         if (fresh ? !begun : begun || document.readyState === "complete") await window.__reel.step(by)
-        return [Boolean(window.__reelCursor), window.__reelOverlay?.state()]
+        return [Boolean(window.__reelCursor), window.__reelOverlay?.state(), [window.scrollX, window.scrollY]]
       }, [ms, fresh, camera.view()])
+      scrolled = scroll
       if (said) words = said
       else if (words) {
         await overlay()
@@ -115,10 +116,15 @@ async function recordScene(browser, base, name, scene, options) {
     }
     // The page notices nothing of this: no resize, and clicks still land. A screenshot's `clip` would
     // zoom too, but its size in pixels changes with the zoom. Offset and scale count in device pixels.
-    let seen = { x: 0, y: 0, zoom: 1 }
-    const look = async ({ x, y, zoom }) => {
-      if (x === seen.x && y === seen.y && zoom === seen.zoom) return
-      seen = { x, y, zoom }
+    // Needed without a zoom as well: a screenshot has one pixel per CSS pixel otherwise, whatever the scale.
+    let seen
+    let scrolled = [0, 0]
+    const look = async (view) => {
+      // The viewport is placed on the whole document, the camera on what is scrolled into view.
+      const [x, y, zoom] = view.zoom > 1 ? [view.x + scrolled[0], view.y + scrolled[1], view.zoom] : [0, 0, 1]
+      const now = [x, y, zoom].join()
+      if (now === seen) return
+      seen = now
       const { width, height, scale } = set
       const viewport = zoom > 1 ? { viewport: { x: x * scale, y: y * scale, width, height, scale: zoom / scale } } : {}
       await cdp.send("Emulation.setDeviceMetricsOverride", { width, height, deviceScaleFactor: scale, mobile: false, ...viewport })
@@ -200,6 +206,13 @@ export async function record(config, { only = [], onScene, ...options } = {}) {
   if (!folder && !url) throw new Error("The config needs `serve` (a built folder) or `url`")
   const jobs = set.jobs ?? 1
   if (!(Number.isInteger(jobs) && jobs > 0)) throw new Error("`jobs` takes a whole number from 1")
+  // Two scenes must not write the same file, also where upper and lower case are one.
+  const files = new Map()
+  for (const name of Object.keys(scenes)) {
+    const file = resolve(set.out, name).toLowerCase()
+    if (files.has(file)) throw new Error(`The scenes "${files.get(file)}" and "${name}" would write the same file`)
+    files.set(file, name)
+  }
   await mkdir(set.out, { recursive: true })
   const server = folder ? await serve(folder) : null
   let browser

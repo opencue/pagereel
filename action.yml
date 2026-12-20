@@ -4,6 +4,9 @@ inputs:
   scenes:
     description: Scene names, separated by spaces (all when empty)
     default: ""
+  scene:
+    description: One scene, whose name may contain spaces
+    default: ""
   config:
     description: The config file
     default: reel.config.mjs
@@ -27,8 +30,9 @@ runs:
         cd "$GITHUB_ACTION_PATH" && npm ci --omit=dev --no-audit --no-fund
     - shell: bash
       env:
+        SCENE: ${{ inputs.scene }}
         SCENES: ${{ inputs.scenes }}
         CONFIG: ${{ inputs.config }}
         OUT: ${{ inputs.out }}
         ARGS: ${{ inputs.args }}
-      run: node "$GITHUB_ACTION_PATH/bin/pagereel.mjs" $SCENES --config "$CONFIG" --out "$OUT" $ARGS
+      run: node "$GITHUB_ACTION_PATH/bin/pagereel.mjs" ${SCENE:+"$SCENE"} $SCENES --config "$CONFIG" --out "$OUT" $ARGS

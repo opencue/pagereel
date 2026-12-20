@@ -29,6 +29,7 @@ export function createStage({ page, step, ms, cursor }) {
   // (Every input is followed by a frame, so that a scene may end with one.)
   const stage = {
     page,
+    state: () => ({ at, held }),
     place: async (target) => put(...(await point(target))),
     wait: (duration) => over(duration, () => {}),
     /** Glides there. Without a duration, farther takes longer. */

@@ -1,5 +1,5 @@
 /** Runs inside the page: draws the pointer, which browsers leave out of screenshots. */
-export function installCursor({ attributes, size }) {
+export function installCursor({ attributes, size, at, held }) {
   const cursor = document.createElement("div")
   for (const [name, value] of Object.entries(attributes)) cursor.setAttribute(name, value)
   cursor.setAttribute("aria-hidden", "true")
@@ -24,4 +24,7 @@ export function installCursor({ attributes, size }) {
     },
     up: () => { box.className = "" },
   }
+  // On a page the pointer was already on its way over.
+  if (at) window.__reelCursor.at(...at)
+  if (held) box.className = "down"
 }

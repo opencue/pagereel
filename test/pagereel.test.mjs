@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { mkdtemp, mkdir, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { after, before, test } from "node:test"
@@ -159,4 +159,36 @@ test("a page that is missing, or never ready, stops the recording", async () => 
   const run = (scene) => record({ ...settings(), scenes: { h: scene } })
   await assert.rejects(run({ path: "nope.html", length: 100 }), /nope\.html answered 404/)
   await assert.rejects(run({ ready: "new Promise(() => {})", length: 100 }), /not with a promise/)
+})
+
+test("a GIF keeps the last frame", async () => {
+  const scenes = { last: { run: async ({ wait, press }) => (await wait(980), press("Tab")), onFrame: ({ page, time }) => time > 970 && page.evaluate(() => { document.body.style.background = "#f00" }) } }
+  await record({ ...settings(), fps: 50, formats: ["gif"], cursor: false, scenes })
+  const pixels = execFileSync("ffmpeg", ["-v", "error", "-i", join(folder, "out", "last.gif"), "-vf", "crop=1:1:300:190", "-pix_fmt", "rgb24", "-f", "rawvideo", "-"])
+  const [red, green] = pixels.subarray(-3)
+  assert.ok(red > 200 && green < 60, `last pixel: ${red} ${green}`)
+})
+
+test("a failed run leaves the earlier file and nothing else", async () => {
+  const path = join(folder, "out", "keep.mp4")
+  await record({ ...settings(), formats: ["mp4"], scenes: { keep: { length: 200 } } })
+  const before = await readFile(path)
+  await assert.rejects(record({ ...settings(), formats: ["mp4"], scenes: { keep: { run: async ({ wait }) => { await wait(200); throw new Error("no") } } } }), /keep: no/)
+  assert.deepEqual(await readFile(path), before)
+  assert.deepEqual((await readdir(join(folder, "out"))).filter((name) => name.startsWith(".")), [])
+})
+
+test("a scene may move and type at once, and follow a link", { timeout: 60000 }, async () => {
+  await writeFile(join(folder, "site", "link.html"), '<a href="./" style="position:absolute;left:20px;top:20px">Next</a>')
+  let there
+  const run = async ({ page, click, move, wait }) => {
+    await Promise.all([move([100, 100], 200), wait(200)])
+    await click("a")
+    await wait(400)
+    await move([150, 90], 200)
+    there = await page.evaluate(() => [location.pathname, Boolean(window.__reelCursor)])
+  }
+  const [result] = await record({ ...settings(), formats: ["mp4"], scenes: { i: { path: "link.html", run } } })
+  assert.deepEqual(there, ["/", true])
+  assert.deepEqual(result.errors, [])
 })

@@ -40,15 +40,33 @@ async function recordScene(browser, base, name, scene, options) {
 
     const cdp = await context.newCDPSession(page)
     let frames = 0
-    const step = async () => {
+    let stage
+    const pointer = { attributes: {}, size: 20, ...set.cursor }
+    const tick = async () => {
+      for (let tries = 0; ; tries++) {
+        try {
+          const shown = await page.evaluate((by) => window.__reel.step(by).then(() => Boolean(window.__reelCursor)), ms)
+          if (set.cursor && stage && !shown) await page.evaluate(installCursor, { ...pointer, ...stage.state() })
+          return
+        } catch (error) {
+          // A link or a form went to another page meanwhile: go on there.
+          if (tries === 3 || !/context was destroyed|navigat/i.test(error.message)) throw error
+          await page.waitForLoadState("load")
+        }
+      }
+    }
+    const draw = async () => {
       const time = frames * ms
       if (video && scene.onFrame) await scene.onFrame({ page, time, progress: scene.length ? Math.min(1, time / scene.length) : 0 })
-      await page.evaluate((by) => window.__reel.step(by), ms)
+      await tick()
       if (!video) return
       const { data } = await cdp.send("Page.captureScreenshot", { format: "jpeg", quality: 97, optimizeForSpeed: true })
       await video.write(Buffer.from(data, "base64"))
       frames++
     }
+    // One at a time, also when a scene moves and types at once.
+    let last = Promise.resolve()
+    const step = () => (last = last.then(draw))
     if (scene.ready) {
       const limit = Date.now() + 30000
       const check = `(() => { const ready = ${typeof scene.ready === "function" ? `(${scene.ready})()` : `(${scene.ready})`}; return typeof ready?.then === "function" ? "promise" : Boolean(ready) })()`
@@ -59,8 +77,8 @@ async function recordScene(browser, base, name, scene, options) {
         await step()
       }
     }
-    if (set.cursor) await page.evaluate(installCursor, { attributes: {}, size: 20, ...set.cursor })
-    const stage = createStage({ page, step, ms, cursor: Boolean(set.cursor) })
+    if (set.cursor) await page.evaluate(installCursor, pointer)
+    stage = createStage({ page, step, ms, cursor: Boolean(set.cursor) })
     if (scene.start) await stage.place(scene.start)
     if (scene.prepare) await scene.prepare(stage)
     await stage.wait(400)
@@ -79,7 +97,7 @@ async function recordScene(browser, base, name, scene, options) {
     await video.finish()
     return { name, frames, seconds: (frames * ms) / 1000, errors, files: set.formats.map((format) => `${file}.${format}`) }
   } catch (error) {
-    video?.abort()
+    await video?.abort()
     throw new Error(`${name}: ${error.message}`, { cause: error })
   } finally {
     await context.close()
